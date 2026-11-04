@@ -1,11 +1,12 @@
 <script setup lang="ts">
   /**
-   * 出站代理：代理节点与订阅管理、Mihomo / TLS 组件状态与出口测试。
+   * 出站代理：上方是概览（节点健康和直连代理、Mihomo、TLS 三个组件），下方左侧选来源（全部、手动添加、各订阅），
+   * 右侧是这个来源的节点：筛选、出口测试、启停、重命名、删除；选中订阅时，它的同步、重命名、删除也在右侧顶部。
    *
-   * 页面只负责编排：加载与测试在 useProxyCatalog，列表和对话框是 components/proxy/ 下的子组件。
+   * 页面只负责编排：加载与测试在 useProxyCatalog，概览、来源、节点列表和对话框是 components/proxy/ 下的子组件。
    * 全局 axios 拦截器已经为失败的请求弹出提示，这里不再重复提示。
    */
-  import { nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+  import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
   import { ElMessage, ElMessageBox } from 'element-plus';
   import { Connection, Plus, Reading, Refresh } from '@element-plus/icons-vue';
   import PageSection from '@/components/PageSection.vue';
@@ -20,15 +21,16 @@
     type ProxySubscription,
     type ProxySyncResult,
   } from '@/api/proxyChannels';
+  import EgressOverview from './components/proxy/EgressOverview.vue';
   import ProxyAccountsDrawer from './components/proxy/ProxyAccountsDrawer.vue';
   import ProxyAddDialog from './components/proxy/ProxyAddDialog.vue';
   import ProxyInUseDialog from './components/proxy/ProxyInUseDialog.vue';
-  import ProxyNodeTable from './components/proxy/ProxyNodeTable.vue';
+  import ProxyNodeList from './components/proxy/ProxyNodeList.vue';
   import ProxyRenameDialog from './components/proxy/ProxyRenameDialog.vue';
-  import ProxyStatusStrip from './components/proxy/ProxyStatusStrip.vue';
-  import ProxySubscriptionList from './components/proxy/ProxySubscriptionList.vue';
+  import ProxySourceHeader from './components/proxy/ProxySourceHeader.vue';
+  import ProxySourceNav from './components/proxy/ProxySourceNav.vue';
   import ProxySyncResultView from './components/proxy/ProxySyncResult.vue';
-  import { mihomoBoundAccounts } from './components/proxy/helpers';
+  import { MANUAL_SOURCE, mihomoBoundAccounts } from './components/proxy/helpers';
   import { useProxyCatalog } from './components/proxy/useProxyCatalog';
 
   const { catalog, state, errorMessage, refreshing, testing, batch, load, runTests, cancelTests } =
@@ -37,8 +39,30 @@
   const busy = reactive(new Set<string>());
   /** Mihomo 开关的请求进行中 */
   const switchingMihomo = ref(false);
+  /** 左侧选中的来源：'' 全部，MANUAL_SOURCE 手动添加，其余为订阅 ID */
   const sourceFilter = ref('');
-  const nodesAnchor = ref<HTMLElement | null>(null);
+  const selectedSubscription = computed(
+    () =>
+      catalog.value.subscriptions.find((sub) => sub.subscriptionId === sourceFilter.value) ?? null,
+  );
+  const sourceCount = computed(
+    () =>
+      catalog.value.channels.filter((node) => {
+        if (!sourceFilter.value) return true;
+        if (sourceFilter.value === MANUAL_SOURCE) return !node.subscriptionId;
+        return node.subscriptionId === sourceFilter.value;
+      }).length,
+  );
+  // 订阅被删除（或在别处被删除后刷新）时回到全部节点
+  watch(
+    () => catalog.value.subscriptions,
+    (subscriptions) => {
+      const id = sourceFilter.value;
+      if (id && id !== MANUAL_SOURCE && !subscriptions.some((sub) => sub.subscriptionId === id)) {
+        sourceFilter.value = '';
+      }
+    },
+  );
 
   const addDialog = reactive({ open: false, tab: 'node' as 'node' | 'subscription' });
   const renaming = reactive({
@@ -102,7 +126,7 @@
       const updated = await proxyChannelsApi.setMihomoEnabled(enabled);
       if (!enabled) ElMessage.success(t('已关闭 Mihomo'));
       else if (updated.runtime.lastFailureCode) {
-        ElMessage.warning(t('已启用 Mihomo，但节点未能加载，详见页面顶部的组件状态。'));
+        ElMessage.warning(t('已启用 Mihomo，但节点未能加载，详见概览里的组件状态。'));
       } else ElMessage.success(t('已启用 Mihomo'));
     } catch {
       /* 已提示 */
@@ -229,12 +253,6 @@
     });
   }
 
-  async function showSubscriptionNodes(id: string) {
-    sourceFilter.value = id;
-    await nextTick();
-    nodesAnchor.value?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
-
   onMounted(() => load());
   onBeforeUnmount(cancelTests);
 </script>
@@ -260,7 +278,7 @@
           @click="reload"
         />
       </el-tooltip>
-      <el-button :icon="Plus" @click="addSubscription">{{ t('添加订阅') }}</el-button>
+      <el-button :icon="Plus" @click="addSubscription">{{ t('导入订阅') }}</el-button>
       <el-button type="primary" :icon="Plus" @click="addNode">{{ t('添加节点') }}</el-button>
     </template>
 
@@ -278,38 +296,48 @@
       </template>
     </el-result>
 
-    <div v-else class="egress-stack">
-      <ProxyStatusStrip :catalog="catalog" :switching="switchingMihomo" @toggle="switchMihomo" />
+    <div v-else class="egress">
+      <EgressOverview :catalog="catalog" :switching="switchingMihomo" @toggle="switchMihomo" />
 
-      <el-empty
+      <div
         v-if="catalog.channels.length === 0 && catalog.subscriptions.length === 0"
-        class="surface-card"
-        :image-size="72"
-        :description="
-          t('还没有出站代理。添加一个代理节点或导入订阅后，就可以在账号设置里为账号选择出站线路。')
-        "
+        class="egress__empty surface-card"
       >
-        <el-button type="primary" :icon="Plus" @click="openAdd('node')">
-          {{ t('添加节点') }}
-        </el-button>
-        <el-button :icon="Plus" @click="openAdd('subscription')">{{ t('添加订阅') }}</el-button>
-      </el-empty>
+        <strong>{{ t('还没有出站代理') }}</strong>
+        <p>{{ t('添加一个代理节点或导入订阅后，就可以在账号设置里为账号选择出站线路。') }}</p>
+        <div class="egress__empty-actions">
+          <el-button :icon="Plus" @click="openAdd('subscription')">{{ t('导入订阅') }}</el-button>
+          <el-button type="primary" :icon="Plus" @click="openAdd('node')">
+            {{ t('添加节点') }}
+          </el-button>
+        </div>
+      </div>
 
-      <template v-else>
-        <ProxySubscriptionList
-          v-if="catalog.subscriptions.length"
-          :subscriptions="catalog.subscriptions"
-          :busy="busy"
-          @sync="syncSubscription"
-          @rename="startRename('subscription', $event.subscriptionId, $event.name)"
-          @remove="removeSubscription"
-          @show="showSubscriptionNodes"
-        />
-        <div ref="nodesAnchor" class="egress-anchor">
-          <ProxyNodeTable
-            v-model:source="sourceFilter"
-            :channels="catalog.channels"
+      <div v-else class="egress__workspace">
+        <aside class="egress__sources surface-card">
+          <ProxySourceNav
+            v-model="sourceFilter"
             :subscriptions="catalog.subscriptions"
+            :channels="catalog.channels"
+            :busy="busy"
+            @add-subscription="addSubscription"
+          />
+        </aside>
+
+        <div class="egress__main">
+          <ProxySourceHeader
+            :source="sourceFilter"
+            :subscription="selectedSubscription"
+            :count="sourceCount"
+            :busy="busy"
+            @sync="syncSubscription"
+            @rename="startRename('subscription', $event.subscriptionId, $event.name)"
+            @remove="removeSubscription"
+            @add-node="addNode"
+          />
+          <ProxyNodeList
+            :channels="catalog.channels"
+            :source="sourceFilter"
             :mihomo-enabled="catalog.mihomoEnabled"
             :testing="testing"
             :busy="busy"
@@ -322,7 +350,7 @@
             @accounts="showAccounts"
           />
         </div>
-      </template>
+      </div>
     </div>
 
     <ProxyAddDialog v-model="addDialog.open" :initial-tab="addDialog.tab" @changed="reload" />
@@ -360,18 +388,82 @@
   </PageSection>
 </template>
 
-<style scoped>
+<style scoped lang="scss">
   .egress-state {
     min-height: 320px;
   }
-  .egress-stack {
+
+  .egress {
+    container: egress / inline-size;
     display: flex;
     flex-direction: column;
     gap: 20px;
     min-width: 0;
+
+    &__workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 14px;
+      align-items: start;
+    }
+
+    &__sources {
+      padding: 6px;
+    }
+
+    &__main {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    &__empty {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      padding: 40px 20px;
+      text-align: center;
+
+      strong {
+        font-size: 15px;
+        color: var(--kp-text);
+      }
+
+      p {
+        max-width: 420px;
+        margin: 0;
+        font-size: 13px;
+        line-height: 1.6;
+        color: var(--kp-text-muted);
+      }
+    }
+
+    &__empty-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+      margin-top: 8px;
+
+      .el-button {
+        margin: 0;
+      }
+    }
   }
-  .egress-anchor {
-    min-width: 0;
-    scroll-margin-top: 90px;
+
+  /* 宽屏时来源在左侧一栏；否则排成节点上方的一行，节点列表占满整行 */
+  @container egress (min-width: 1100px) {
+    .egress__workspace {
+      grid-template-columns: 236px minmax(0, 1fr);
+      gap: 20px;
+    }
+
+    .egress__sources {
+      position: sticky;
+      top: 16px;
+      padding: 8px;
+    }
   }
 </style>

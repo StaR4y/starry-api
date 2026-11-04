@@ -3,6 +3,8 @@ import type { ProxyChannel, ProxyRoute } from '@/api/proxyChannels';
 import { configIssueMessage, probeFailureMessage } from '@/utils/egressDiagnostics';
 
 export type StatusTone = 'success' | 'info' | 'warning' | 'danger';
+/** 来源筛选里「手动添加」的值（其余为订阅 ID，空串为全部） */
+export const MANUAL_SOURCE = '__manual__';
 /** 状态筛选使用的分组 */
 export type StatusGroup = 'active' | 'pending' | 'abnormal' | 'disabled';
 
@@ -55,7 +57,7 @@ export function nodeStatus(node: ProxyChannel, mihomoEnabled: boolean): NodeStat
       label: t('不可用'),
       tone: 'danger',
       group: 'abnormal',
-      hint: t('Mihomo 未能加载该节点，请查看页面顶部的组件状态及后端日志。'),
+      hint: t('Mihomo 未能加载该节点，请查看概览里的组件状态及后端日志。'),
     };
   }
   if (node.runtimeStatus === 'ACTIVE') {
