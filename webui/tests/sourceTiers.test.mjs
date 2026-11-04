@@ -26,7 +26,7 @@ const compiled = await build({
 const meta = await import(`data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].text).toString('base64')}`);
 const {
   draftOf, replaceRequest, draftSignature, relaysOfTier, carryRelays, relayTierId, tierProblems, validateDraft, unsupportedMessage, enableNote, unifyNote, tierPresets, placedCounts,
-  pinChoices, exclusiveRelayIds, DEFAULT_REFUSAL_CAP,
+  pinChoices, exclusiveRelayIds, DEFAULT_REFUSAL_CAP, SOURCE_TIERS_DOC_SECTIONS, sourceTiersDocLink,
   layerSegments, layerTotal, degradedPercent, degradedTone, notServingReason, placementsByAccount, tierFilterOptions,
   matchesTierFilter, placedLabel, placedHint, placementVendorCount, batchPlan, UNPIN, NO_TIER_FILTER, MAX_BATCH_MEMBERS,
   vendorOfProvider, previewTiers, reviewTier, reviewTierLabel, suggestedCredits, perMillion, reservedMinusEstimate,
@@ -356,10 +356,10 @@ test('the runtime-unsupported detail names what this release cannot run', () => 
 });
 
 test('switching a vendor on warns that every node must run a version with source tiers first', () => {
-  // A version that can run tiers: the warning is for a vendor that is still off, in a rolling upgrade.
-  const warning = enableNote(true, false, false);
+  // A version that can run tiers: the warning comes when the switch is turned on and not saved yet, in a rolling upgrade.
+  const warning = enableNote(true, false, true);
   assert.ok(warning.includes('所有节点') && warning.includes('标准价'));
-  assert.equal(enableNote(true, false, true), warning, 'still shown while the switch is on but not saved');
+  assert.equal(enableNote(true, false, false), null, 'a switch that is off has nothing to say');
   assert.equal(enableNote(true, true, true), null, 'a vendor that already runs tiers has been through that');
   // A version that cannot run them says why instead.
   assert.ok(enableNote(false, false, false).includes('暂时不能启用'));
@@ -375,10 +375,10 @@ test('the all-endpoints switch says why it cannot be turned on, when it has no e
   const idle = unifyNote(true, true, true, false);
   assert.ok(idle.includes('启用'), 'the switch is on in the draft but the vendor is off');
   assert.equal(unifyNote(true, true, false, false), null, 'a switch that is off has nothing to say');
-  // Rolling upgrade: nodes that predate the switch keep Chat and Responses on Kiro alone until it is saved on.
-  const upgrade = unifyNote(true, false, false, true);
+  // Rolling upgrade: nodes that predate the switch keep Chat and Responses on Kiro alone, said when it is turned on.
+  const upgrade = unifyNote(true, false, true, true);
   assert.ok(upgrade.includes('所有节点') && upgrade.includes('Kiro'));
-  assert.equal(unifyNote(true, false, true, true), upgrade, 'still shown while the switch is on but not saved');
+  assert.equal(unifyNote(true, false, false, true), null, 'a switch that is off and was never saved on has nothing to say');
   assert.equal(unifyNote(true, true, true, true), null, 'a vendor that already runs it has been through that');
   assert.notEqual(idle, upgrade);
 });
@@ -1433,4 +1433,26 @@ test('the probes of a verification are found by model and named for what they as
   assert.deepEqual(['basic', 'tool_call', 'tool_loop', 'stream', 'vision', 'cache_control', 'cache', 'cache_evidence', 'new'].map(probeLabel),
     ['基本问答', '函数调用', '两轮工具循环', '流式', '图片', '缓存标记', '缓存探针', '缓存口径证据', 'new']);
   assert.deepEqual(verifyTargets(relayDraftOf(savedRelay)), ['claude-sonnet-4.5']);
+});
+
+test('every link of the page to the docs lands on a heading of docs/SOURCE_TIERS.md', () => {
+  // The page carries no instructions; each section links to its chapter. GitHub makes the anchor of a heading by lower-casing
+  // it, dropping punctuation and turning spaces into hyphens (a repeated heading gets -1, -2, ...).
+  const seen = new Map();
+  const anchors = new Set();
+  for (const line of readFileSync(path.resolve('../docs/SOURCE_TIERS.md'), 'utf8').split('\n')) {
+    const heading = /^#{1,6} (.+)$/.exec(line);
+    if (!heading) continue;
+    const slug = heading[1].toLowerCase().replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, '').replace(/ /g, '-');
+    const count = seen.get(slug) ?? 0;
+    seen.set(slug, count + 1);
+    anchors.add(count ? `${slug}-${count}` : slug);
+  }
+  for (const [section, anchor] of Object.entries(SOURCE_TIERS_DOC_SECTIONS)) {
+    assert.ok(anchors.has(anchor), `${section}: #${anchor}`);
+    assert.equal(
+      sourceTiersDocLink(section),
+      `https://github.com/StaR4y/starry-api/blob/main/docs/SOURCE_TIERS.md#${anchor}`,
+    );
+  }
 });

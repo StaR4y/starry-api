@@ -23,6 +23,7 @@
   } from '@/api/sourceTiers';
   import type { Account } from '@/types/api';
   import ProviderBadge from '@/views/accounts/components/ProviderBadge.vue';
+  import MetricStrip, { type StripMetric } from './MetricStrip.vue';
   import TierSectionHead from './TierSectionHead.vue';
   import { formatPercent, layerHint, layerLabel } from './tierStatusMeta';
   import {
@@ -115,6 +116,43 @@
     }),
   );
 
+  /** 一个中转最近的指标：尝试、成功率、估算比例、中断数、扣下数、p95 */
+  function metricsOf(figures: SourceTierXpFigures): StripMetric[] {
+    const success = successPercent(figures);
+    const estimated = estimatedPercent(figures);
+    return [
+      { key: 'attempts', label: t('尝试'), value: formatNumber(figures.attempts) },
+      {
+        key: 'success',
+        label: t('成功'),
+        value: formatPercent(success),
+        tone: figureTone('success', success),
+      },
+      {
+        key: 'estimated',
+        label: t('估算'),
+        value: formatPercent(estimated),
+        tone: figureTone('estimated', estimated),
+        hint: t('用量由网关估算的占已服务尝试的比例；超过 5% 标红'),
+      },
+      {
+        key: 'interrupted',
+        label: t('中断'),
+        value: formatNumber(figures.interrupted),
+        tone: figureTone('unbilled', unbilledPercent(figures)),
+        hint: t('中转可能已经生成、没人付费的中断，由你承担'),
+      },
+      {
+        key: 'withheld',
+        label: t('扣下'),
+        value: formatNumber(figures.withheld),
+        tone: figureTone('withheld', withheldPercent(figures)),
+        hint: withheldHint(figures),
+      },
+      { key: 'p95', label: 'p95', value: formatLatency(figures.p95Ms) },
+    ];
+  }
+
   const skips = computed(() => props.xp?.skips ?? []);
 
   async function remove(member: SourceTierMember) {
@@ -157,14 +195,7 @@
 
 <template>
   <section class="relays">
-    <TierSectionHead
-      :title="t('跨协议成员（中转）')"
-      :description="
-        t(
-          '把一把 OpenAI 兼容 Key 登记到号池里，让它替这个厂商的模型（比如 Claude）服务：网关把请求转成 Chat Completions 发给它，再把应答转回客户端的格式。映射验证过、门控打开之后，请求才会派给它。',
-        )
-      "
-    >
+    <TierSectionHead :title="t('中转')" doc="relays">
       <el-tooltip
         :disabled="!blocked && hasTiers"
         :content="blocked || t('先保存至少一个号池')"
@@ -200,126 +231,84 @@
       :title="blocked"
     />
 
-    <div class="relays__list surface-card" role="table" :aria-label="t('跨协议成员（中转）')">
-      <article v-for="row in rows" :key="row.member.accountId" class="relay" role="row">
-        <div class="relay__who" role="cell">
-          <span class="relay__name">
+    <div v-if="rows.length" class="relays__list" role="list" :aria-label="t('中转')">
+      <article
+        v-for="row in rows"
+        :key="row.member.accountId"
+        class="relay surface-card"
+        role="listitem"
+      >
+        <header class="relay__head">
+          <div class="relay__who">
             <strong :title="accountName(row.member.accountId)">{{
               accountName(row.member.accountId)
             }}</strong>
             <small :title="row.member.accountId">{{ shorten(row.member.accountId, 12, 6) }}</small>
-          </span>
-          <ProviderBadge
-            v-if="row.account"
-            :provider="row.account.provider"
-            :auth-method="row.account.authMethod"
-            :color="row.account.badgeColor"
-          />
-          <el-tag size="small" effect="plain">{{ tierLabel(row.member.tierId) }}</el-tag>
-          <el-tag v-if="row.member.exclusive === false" size="small" effect="plain" type="warning">
-            {{ t('非专用') }}
-          </el-tag>
-        </div>
-
-        <div class="relay__state" role="cell">
-          <el-tooltip v-if="row.status" :content="layerHint(row.status.layer)" placement="top">
+            <ProviderBadge
+              v-if="row.account"
+              :provider="row.account.provider"
+              :auth-method="row.account.authMethod"
+              :color="row.account.badgeColor"
+            />
+          </div>
+          <div class="relay__tags">
+            <span class="relay__tier">{{ tierLabel(row.member.tierId) }}</span>
             <el-tag
-              size="small"
-              effect="light"
-              tabindex="0"
-              :type="row.status.layer === 'ready' ? 'success' : 'info'"
-            >
-              {{ layerLabel(row.status.layer) }}
-            </el-tag>
-          </el-tooltip>
-          <el-tag size="small" effect="plain" :type="row.allVerified ? 'success' : 'warning'">
-            {{ t('映射 {p0}，已验证 {p1}', { p0: row.counts.enabled, p1: row.counts.verified }) }}
-          </el-tag>
-        </div>
-
-        <div class="relay__figures" role="cell">
-          <template v-if="row.figures">
-            <span>
-              {{
-                t('{p0} 分钟内 {p1} 次尝试', {
-                  p0: windowMinutes,
-                  p1: formatNumber(row.figures.attempts),
-                })
-              }}
-            </span>
-            <el-tag
-              :type="figureTone('success', successPercent(row.figures))"
+              v-if="row.member.exclusive === false"
               size="small"
               effect="plain"
+              type="warning"
             >
-              {{ t('成功 {p0}', { p0: formatPercent(successPercent(row.figures)) }) }}
+              {{ t('非专用') }}
             </el-tag>
-            <el-tag
-              :type="figureTone('estimated', estimatedPercent(row.figures))"
-              size="small"
-              effect="plain"
-            >
-              {{ t('估算 {p0}', { p0: formatPercent(estimatedPercent(row.figures)) }) }}
-            </el-tag>
-            <el-tag
-              :type="figureTone('unbilled', unbilledPercent(row.figures))"
-              size="small"
-              effect="plain"
-            >
-              {{ t('中断 {p0}', { p0: formatNumber(row.figures.interrupted) }) }}
-            </el-tag>
-            <el-tooltip :content="withheldHint(row.figures)" placement="top">
-              <el-tag
-                :type="figureTone('withheld', withheldPercent(row.figures))"
-                size="small"
-                effect="plain"
-                tabindex="0"
-              >
-                {{ t('扣下 {p0}', { p0: formatNumber(row.figures.withheld) }) }}
-              </el-tag>
+            <el-tooltip v-if="row.status" :content="layerHint(row.status.layer)" placement="top">
+              <span class="relay__layer" :class="`is-${row.status.layer}`" tabindex="0">
+                <i />{{ layerLabel(row.status.layer) }}
+              </span>
             </el-tooltip>
-            <span>p95 {{ formatLatency(row.figures.p95Ms) }}</span>
-          </template>
-          <span v-else class="relay__none">
-            {{ t('最近 {p0} 分钟没有发给它的尝试', { p0: windowMinutes }) }}
-          </span>
-        </div>
+            <span class="relay__mapping" :class="{ 'is-verified': row.allVerified }">
+              {{ t('映射 {p0}，已验证 {p1}', { p0: row.counts.enabled, p1: row.counts.verified }) }}
+            </span>
+          </div>
+          <div class="relay__actions">
+            <el-button
+              :icon="Edit"
+              :disabled="!supported || !!blocked"
+              @click="emit('edit', row.member.accountId)"
+            >
+              {{ t('编辑与验证') }}
+            </el-button>
+            <el-tooltip :content="t('移除中转')" placement="top">
+              <el-button
+                text
+                circle
+                type="danger"
+                :icon="Delete"
+                :loading="removing === row.member.accountId"
+                :disabled="!supported || !!blocked || !!removing"
+                :aria-label="t('移除中转')"
+                @click="remove(row.member)"
+              />
+            </el-tooltip>
+          </div>
+        </header>
 
-        <div class="relay__actions" role="cell">
-          <el-button
-            link
-            type="primary"
-            :icon="Edit"
-            :disabled="!supported || !!blocked"
-            @click="emit('edit', row.member.accountId)"
-          >
-            {{ t('编辑与验证') }}
-          </el-button>
-          <el-button
-            link
-            type="danger"
-            :icon="Delete"
-            :loading="removing === row.member.accountId"
-            :disabled="!supported || !!blocked || !!removing"
-            :aria-label="t('移除中转')"
-            @click="remove(row.member)"
-          />
+        <div class="relay__figures">
+          <span class="relay__window">{{ t('最近 {p0} 分钟', { p0: windowMinutes }) }}</span>
+          <MetricStrip v-if="row.figures" :metrics="metricsOf(row.figures)" />
+          <span v-else class="relay__none">{{ t('没有发给它的尝试') }}</span>
         </div>
       </article>
-
-      <p v-if="!rows.length" class="relays__empty">
-        {{
-          t(
-            '这个厂商还没有登记中转。登记一把 OpenAI 兼容 Key，写好映射并验证，再在下面的「门控」里对你自己的 Key 打开入口，就可以试用了。',
-          )
-        }}
-      </p>
     </div>
 
-    <div v-if="skips.length && xp" class="relays__skips">
+    <div v-else class="relays__empty surface-card">
+      <p>{{ t('还没有登记中转。') }}</p>
+    </div>
+
+    <div v-if="skips.length && xp" class="relays__skips surface-card">
       <p>
         {{
-          t('本节点自 {p0} 起，没有把请求交给中转的原因（数的是被跳过的中转次数，不是请求数）：', {
+          t('本节点自 {p0} 起跳过中转的原因和次数：', {
             p0: formatDateTime(xp.skipsSince),
           })
         }}
@@ -327,11 +316,11 @@
       <ul>
         <li v-for="skip in skips" :key="`${skip.tierId}/${skip.reason}`">
           <el-tooltip :content="skipReasonHint(skip.reason)" placement="top">
-            <el-tag size="small" effect="plain" tabindex="0">
-              {{ tierOf.get(skip.tierId)?.name ?? skip.tierId }} ·
-              {{ skipReasonLabel(skip.reason) }} ×
-              {{ formatNumber(skip.count) }}
-            </el-tag>
+            <span class="relays__skip" tabindex="0">
+              <span>{{ tierOf.get(skip.tierId)?.name ?? skip.tierId }}</span>
+              {{ skipReasonLabel(skip.reason) }}
+              <strong>{{ formatNumber(skip.count) }}</strong>
+            </span>
           </el-tooltip>
         </li>
       </ul>
@@ -348,24 +337,29 @@
     }
 
     &__list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
       min-width: 0;
-      padding: 4px 0;
     }
 
     &__empty {
-      margin: 0;
-      padding: 22px 16px;
+      padding: 26px 16px;
       text-align: center;
-      font-size: 13px;
-      line-height: 1.6;
-      color: var(--kp-text-muted);
+
+      p {
+        margin: 0;
+        font-size: 13.5px;
+        color: var(--kp-text-muted);
+      }
     }
 
     &__skips {
-      margin-top: 10px;
+      margin-top: 12px;
+      padding: 12px 16px;
 
       p {
-        margin: 0 0 6px;
+        margin: 0 0 8px;
         font-size: 12px;
         color: var(--kp-text-muted);
       }
@@ -379,72 +373,156 @@
         list-style: none;
       }
     }
+
+    &__skip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 2px 8px;
+      border: 1px solid var(--el-border-color);
+      border-radius: 6px;
+      font-size: 12px;
+      color: var(--kp-text-secondary);
+      cursor: help;
+
+      span {
+        color: var(--kp-text-muted);
+      }
+
+      strong {
+        font-variant-numeric: tabular-nums;
+        color: var(--kp-text);
+      }
+    }
   }
 
   .relay {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px 16px;
-    padding: 12px 16px;
-    border-top: 1px solid var(--kp-divider);
+    container: relay / inline-size;
+    padding: 14px 18px;
 
-    &:first-child {
-      border-top: 0;
+    &__head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 16px;
     }
 
     &__who {
       display: flex;
-      flex: 1 1 240px;
       flex-wrap: wrap;
-      align-items: center;
-      gap: 6px 10px;
-      min-width: 0;
-    }
-
-    &__name {
-      display: flex;
-      flex-direction: column;
+      align-items: baseline;
+      gap: 4px 10px;
       min-width: 0;
 
       strong {
         overflow: hidden;
-        font-size: 13.5px;
+        max-width: 280px;
+        font-size: 14.5px;
+        font-weight: 600;
+        color: var(--kp-text);
         text-overflow: ellipsis;
         white-space: nowrap;
-        color: var(--kp-text);
       }
 
       small {
+        font-family: var(
+          --el-font-family-monospace,
+          ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          monospace
+        );
         font-size: 11.5px;
         color: var(--kp-text-muted);
       }
     }
 
-    &__state,
-    &__figures {
+    &__tags {
       display: flex;
+      flex: 1 1 auto;
       flex-wrap: wrap;
       align-items: center;
-      gap: 6px 8px;
-      min-width: 0;
+      gap: 6px 10px;
+    }
+
+    &__tier {
+      padding: 1px 8px;
+      border-radius: 6px;
       font-size: 12px;
-      color: var(--kp-text-muted);
-      font-variant-numeric: tabular-nums;
+      color: var(--kp-primary);
+      background: var(--kp-primary-soft);
     }
 
-    &__state {
-      flex: 0 1 auto;
+    &__layer {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--kp-text-secondary);
+      cursor: help;
+
+      i {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--kp-text-muted);
+      }
+
+      &.is-ready i {
+        background: var(--kp-success);
+      }
+
+      &.is-busy i {
+        background: var(--kp-warning);
+      }
+
+      &.is-unavailable i {
+        background: var(--kp-danger);
+      }
+
+      &.is-unopened i {
+        background: var(--el-color-primary);
+      }
     }
 
-    &__figures {
-      flex: 1 1 260px;
+    &__mapping {
+      font-size: 12px;
+      color: var(--el-color-warning);
+
+      &.is-verified {
+        color: var(--kp-text-secondary);
+      }
     }
 
     &__actions {
       display: flex;
       align-items: center;
+      gap: 4px;
       margin-left: auto;
+
+      .el-button {
+        margin: 0;
+      }
+    }
+
+    &__figures {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 22px;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--kp-divider);
+    }
+
+    &__window {
+      font-size: 12px;
+      color: var(--kp-text-muted);
+    }
+
+    &__none {
+      font-size: 12.5px;
+      color: var(--kp-text-muted);
     }
   }
 </style>

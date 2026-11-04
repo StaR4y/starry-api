@@ -27,44 +27,48 @@
     <h3 class="section-title">
       {{ t('订阅来源') }}<span class="section-count">{{ subscriptions.length }}</span>
     </h3>
-    <div class="subscription-list surface-card">
-      <div v-for="sub in subscriptions" :key="sub.subscriptionId" class="source-row">
-        <div class="subscription-main">
-          <div class="subscription-title">
-            <strong>{{ sub.name }}</strong>
-            <StatusTag :label="statusOf(sub).label" :tone="statusOf(sub).tone" />
-            <el-tag v-if="!sub.refreshable" size="small" effect="plain" type="info">
-              {{ t('粘贴导入') }}
-            </el-tag>
-          </div>
-          <div class="subscription-meta">
-            <el-tooltip :content="t('查看节点')">
-              <el-button
-                link
-                type="primary"
-                class="subscription-nodes"
-                @click="emit('show', sub.subscriptionId)"
-              >
-                {{ t('{p0} 个节点', { p0: sub.nodeCount }) }}
-              </el-button>
-            </el-tooltip>
-            <span :title="formatDateTime(sub.lastSyncedAt)">
-              {{
-                sub.lastSyncedAt
-                  ? t('上次同步 {p0}', { p0: formatRelative(sub.lastSyncedAt) })
-                  : t('尚未同步')
-              }}
-            </span>
-          </div>
-          <el-tooltip v-if="sub.lastError" :content="sub.lastError" placement="top-start">
-            <p class="subscription-error">{{ sub.lastError }}</p>
-          </el-tooltip>
+    <div class="subscription-grid">
+      <article
+        v-for="sub in subscriptions"
+        :key="sub.subscriptionId"
+        class="subscription surface-card"
+        :class="{ 'is-error': !!sub.lastError }"
+      >
+        <header class="subscription__head">
+          <strong :title="sub.name">{{ sub.name }}</strong>
+          <StatusTag :label="statusOf(sub).label" :tone="statusOf(sub).tone" />
+          <el-tag v-if="!sub.refreshable" size="small" effect="plain" type="info">
+            {{ t('粘贴导入') }}
+          </el-tag>
+        </header>
+
+        <div class="subscription__meta">
+          <button
+            type="button"
+            class="subscription__nodes"
+            @click="emit('show', sub.subscriptionId)"
+          >
+            <strong>{{ sub.nodeCount }}</strong>
+            {{ t('个节点') }}
+          </button>
+          <span :title="formatDateTime(sub.lastSyncedAt)">
+            {{
+              sub.lastSyncedAt
+                ? t('上次同步 {p0}', { p0: formatRelative(sub.lastSyncedAt) })
+                : t('尚未同步')
+            }}
+          </span>
         </div>
-        <div class="subscription-actions">
+
+        <el-tooltip v-if="sub.lastError" :content="sub.lastError" placement="top-start">
+          <p class="subscription__error">{{ sub.lastError }}</p>
+        </el-tooltip>
+
+        <footer class="subscription__actions">
           <el-button
             v-if="sub.refreshable"
-            link
-            type="primary"
+            class="subscription__sync"
+            size="small"
             :icon="Refresh"
             :loading="busy.has(sub.subscriptionId)"
             @click="emit('sync', sub.subscriptionId)"
@@ -73,7 +77,9 @@
           </el-button>
           <el-tooltip :content="t('重命名')">
             <el-button
-              link
+              text
+              circle
+              size="small"
               :icon="Edit"
               :disabled="busy.has(sub.subscriptionId)"
               :aria-label="t('重命名')"
@@ -82,7 +88,9 @@
           </el-tooltip>
           <el-tooltip :content="t('删除订阅')">
             <el-button
-              link
+              text
+              circle
+              size="small"
               type="danger"
               :icon="Delete"
               :disabled="busy.has(sub.subscriptionId)"
@@ -90,8 +98,8 @@
               @click="emit('remove', sub)"
             />
           </el-tooltip>
-        </div>
-      </div>
+        </footer>
+      </article>
     </div>
   </section>
 </template>
@@ -119,92 +127,105 @@
     color: var(--kp-text-muted);
   }
 
-  .subscription-list {
-    display: flex;
-    flex-direction: column;
-    padding: 2px 16px;
+  .subscription-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+    gap: 10px;
   }
 
-  .source-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    padding: 12px 0;
-
-    & + & {
-      border-top: 1px solid var(--kp-divider);
-    }
-  }
-
-  .subscription-main {
+  .subscription {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 10px;
     min-width: 0;
-  }
+    padding: 14px 16px 10px;
 
-  .subscription-title {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-
-    strong {
-      font-size: 14px;
-      color: var(--kp-text);
-      overflow-wrap: anywhere;
+    &.is-error {
+      border-color: color-mix(in srgb, var(--kp-danger) 45%, var(--el-border-color));
     }
-  }
 
-  .subscription-meta {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px 14px;
-    font-size: 12px;
-    color: var(--kp-text-muted);
-  }
+    &__head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 8px;
+      min-width: 0;
 
-  .subscription-nodes {
-    height: auto;
-    padding: 0;
-    font-size: 12px;
-  }
+      strong {
+        overflow: hidden;
+        max-width: 100%;
+        font-size: 14.5px;
+        color: var(--kp-text);
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+    }
 
-  .subscription-error {
-    display: -webkit-box;
-    margin: 0;
-    overflow: hidden;
-    font-size: 12px;
-    color: var(--el-color-danger);
-    overflow-wrap: anywhere;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-  }
+    &__meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 4px 12px;
+      font-size: 12px;
+      color: var(--kp-text-muted);
+    }
 
-  .subscription-actions {
-    display: flex;
-    flex: 0 0 auto;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 2px 6px;
+    &__nodes {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 4px;
+      padding: 0;
+      border: 0;
+      font: inherit;
+      font-size: 12.5px;
+      color: var(--kp-text-secondary);
+      background: none;
+      cursor: pointer;
 
-    .el-button {
+      strong {
+        font-size: 18px;
+        font-variant-numeric: tabular-nums;
+        color: var(--kp-text);
+      }
+
+      &:hover,
+      &:focus-visible {
+        color: var(--kp-primary);
+
+        strong {
+          color: var(--kp-primary);
+        }
+      }
+    }
+
+    &__error {
+      display: -webkit-box;
       margin: 0;
-    }
-  }
-
-  @media (max-width: 640px) {
-    .source-row {
-      flex-direction: column;
-      align-items: stretch;
-      gap: 8px;
+      overflow: hidden;
+      font-size: 12px;
+      line-height: 1.5;
+      color: var(--kp-danger);
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
     }
 
-    .subscription-actions {
-      justify-content: flex-start;
+    &__actions {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 4px;
+      margin-top: auto;
+      padding-top: 8px;
+      border-top: 1px solid var(--kp-divider);
+
+      .el-button {
+        margin: 0;
+      }
+    }
+
+    &__sync {
+      margin-right: auto !important;
     }
   }
 </style>

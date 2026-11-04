@@ -19,6 +19,10 @@
   const mihomoNodes = computed(
     () => props.catalog.channels.filter((node) => node.route === 'MIHOMO').length,
   );
+  /** 不需要 Mihomo、由后端直接连接的节点数 */
+  const directNodes = computed(
+    () => props.catalog.channels.filter((node) => node.route === 'DIRECT_PROXY').length,
+  );
 
   type Tone = 'on' | 'warn' | 'bad' | 'off';
   const mihomoState = computed(() => {
@@ -48,7 +52,7 @@
           <span class="status-cell__state">{{ t('始终可用') }}</span>
         </div>
         <p class="status-cell__note">
-          {{ t('HTTP / HTTPS / SOCKS5 节点，无需 Mihomo。') }}
+          {{ t('HTTP / HTTPS / SOCKS5 · {p0} 个节点', { p0: directNodes }) }}
         </p>
       </div>
 

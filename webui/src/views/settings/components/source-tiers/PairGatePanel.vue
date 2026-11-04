@@ -20,6 +20,7 @@
     SourceTierXpStatus,
   } from '@/api/sourceTiers';
   import type { ApiKey } from '@/types/api';
+  import MetricStrip, { type StripMetric } from './MetricStrip.vue';
   import PairEvidenceDialog from './PairEvidenceDialog.vue';
   import TierSectionHead from './TierSectionHead.vue';
   import { formatPercent } from './tierStatusMeta';
@@ -102,32 +103,61 @@
     return row.state === 'KEYS' ? row.keys.length : null;
   }
 
-  /** 该入口最近的指标行：没有尝试时为 null */
-  function figuresOf(pair: SourceTierXpPair | null) {
+  /** 该入口最近的指标：没有尝试时为 null */
+  function figuresOf(pair: SourceTierXpPair | null): StripMetric[] | null {
     if (!pair || pair.figures.attempts <= 0) return null;
     const figures = pair.figures;
-    return {
-      attempts: figures.attempts,
-      success: successPercent(figures),
-      estimated: estimatedPercent(figures),
-      unbilled: unbilledPercent(figures),
-      withheld: withheldPercent(figures),
-      rejected: conversionRejectedPercent(figures),
-      p95: formatLatency(figures.p95Ms),
-    };
+    const success = successPercent(figures);
+    const estimated = estimatedPercent(figures);
+    const unbilled = unbilledPercent(figures);
+    const withheld = withheldPercent(figures);
+    const rejected = conversionRejectedPercent(figures);
+    return [
+      { key: 'attempts', label: t('尝试'), value: formatNumber(figures.attempts) },
+      {
+        key: 'success',
+        label: t('成功'),
+        value: formatPercent(success),
+        tone: figureTone('success', success),
+      },
+      {
+        key: 'estimated',
+        label: t('估算'),
+        value: formatPercent(estimated),
+        tone: figureTone('estimated', estimated),
+        hint: t('用量由网关估算的占已服务尝试的比例；超过 5% 标红'),
+      },
+      {
+        key: 'unbilled',
+        label: t('中断'),
+        value: formatPercent(unbilled),
+        tone: figureTone('unbilled', unbilled),
+        hint: t('中转可能已经生成、没人付费的中断占全部尝试的比例，由你承担'),
+      },
+      {
+        key: 'withheld',
+        label: t('扣下'),
+        value: formatPercent(withheld),
+        tone: figureTone('withheld', withheld),
+        hint: t(
+          '网关把中转的应答扣下（内容过滤，或在网关自己的输出上限处丢了调用）：没人为它付费，由你承担；不是中转的故障',
+        ),
+      },
+      {
+        key: 'rejected',
+        label: t('转换被拒'),
+        value: formatPercent(rejected),
+        tone: figureTone('conversionRejected', rejected),
+        hint: t('中转拒绝了转换后的请求的比例'),
+      },
+      { key: 'p95', label: 'p95', value: formatLatency(figures.p95Ms) },
+    ];
   }
 </script>
 
 <template>
   <section class="gates">
-    <TierSectionHead
-      :title="t('门控')"
-      :description="
-        t(
-          '每个入口是否把请求派给这个厂商的中转。默认全部关闭，启用分级不会打开任何一个；先对名单里的 Key（比如你自己的）打开试用，数字达标、对升级为「已验证」后才能对所有 Key 打开。关闭是紧急开关，之后的请求不再派给中转。所有节点都升级到支持跨协议的版本之后再打开。',
-        )
-      "
-    >
+    <TierSectionHead :title="t('门控')" doc="gates">
       <el-button :icon="Document" @click="evidenceVisible = true">{{ t('升级证据') }}</el-button>
     </TierSectionHead>
 
@@ -137,39 +167,28 @@
       type="info"
       show-icon
       :closable="false"
-      :title="t('这个版本还没有为这个厂商提供任何（入口，厂商）对，门控暂时都打不开。')"
+      :title="t('当前版本没有为这个厂商提供任何入口，门控暂时都打不开。')"
     />
 
-    <div class="gates__list surface-card" role="table" :aria-label="t('门控')">
+    <div class="gates__list" role="list" :aria-label="t('门控')">
       <article
         v-for="row in rows"
         :key="row.entry"
-        class="gate"
-        role="row"
+        class="gate surface-card"
+        role="listitem"
         :class="{ 'is-off': row.status === 'NOT_OFFERED' }"
       >
-        <div class="gate__entry" role="cell">
-          <strong>{{ row.info.title }}</strong>
-          <el-tooltip :content="pairStatusHint(row.status)" placement="top">
-            <el-tag
-              size="small"
-              effect="plain"
-              tabindex="0"
-              :type="
-                row.status === 'VERIFIED'
-                  ? 'success'
-                  : row.status === 'EXPERIMENTAL'
-                    ? 'warning'
-                    : 'info'
-              "
-            >
-              {{ pairStatusLabel(row.status) }}
-            </el-tag>
-          </el-tooltip>
-          <small>{{ row.info.clients }}</small>
-        </div>
+        <header class="gate__head">
+          <div class="gate__entry">
+            <strong>{{ row.info.title }}</strong>
+            <el-tooltip :content="pairStatusHint(row.status)" placement="top">
+              <span class="gate__pair" :class="`is-${row.status.toLowerCase()}`" tabindex="0">
+                {{ pairStatusLabel(row.status) }}
+              </span>
+            </el-tooltip>
+            <small>{{ row.info.clients }}</small>
+          </div>
 
-        <div class="gate__control" role="cell">
           <el-radio-group
             :model-value="row.state"
             size="small"
@@ -187,17 +206,18 @@
               {{ gateStateLabel(state) }}
             </el-radio-button>
           </el-radio-group>
+        </header>
 
+        <div v-if="row.state === 'KEYS' || row.keys.length" class="gate__keys">
           <el-select
-            v-if="row.state === 'KEYS' || row.keys.length"
             :model-value="row.keys"
             multiple
             filterable
             collapse-tags
             collapse-tags-tooltip
+            :max-collapse-tags="4"
             :multiple-limit="MAX_GATE_KEYS"
             :disabled="disabled || row.status === 'NOT_OFFERED'"
-            class="gate__keys"
             :placeholder="t('选择名单里的 Key')"
             :no-data-text="t('没有可选的 API Key')"
             :aria-label="t('名单里的 Key')"
@@ -224,81 +244,16 @@
             />
           </el-select>
           <small v-if="listed(row) !== null" class="gate__count">
-            {{ t('名单里 {p0} 把 Key（最多 {p1}）', { p0: listed(row), p1: MAX_GATE_KEYS }) }}
+            {{ listed(row) }} / {{ MAX_GATE_KEYS }}
           </small>
         </div>
 
-        <div class="gate__figures" role="cell">
-          <template v-if="row.figures">
-            <span class="gate__metric">
-              {{
-                t('{p0} 分钟内 {p1} 次尝试', {
-                  p0: windowMinutes,
-                  p1: formatNumber(row.figures.attempts),
-                })
-              }}
-            </span>
-            <el-tag :type="figureTone('success', row.figures.success)" size="small" effect="plain">
-              {{ t('成功 {p0}', { p0: formatPercent(row.figures.success) }) }}
-            </el-tag>
-            <el-tooltip
-              :content="t('用量由网关估算的占已服务尝试的比例；超过 5% 标红')"
-              placement="top"
-            >
-              <el-tag
-                :type="figureTone('estimated', row.figures.estimated)"
-                size="small"
-                effect="plain"
-                tabindex="0"
-              >
-                {{ t('估算 {p0}', { p0: formatPercent(row.figures.estimated) }) }}
-              </el-tag>
-            </el-tooltip>
-            <el-tooltip
-              :content="t('中转可能已经生成、没人付费的中断占全部尝试的比例，由你承担')"
-              placement="top"
-            >
-              <el-tag
-                :type="figureTone('unbilled', row.figures.unbilled)"
-                size="small"
-                effect="plain"
-                tabindex="0"
-              >
-                {{ t('中断 {p0}', { p0: formatPercent(row.figures.unbilled) }) }}
-              </el-tag>
-            </el-tooltip>
-            <el-tooltip
-              :content="
-                t(
-                  '网关把中转的应答扣下（内容过滤，或在网关自己的输出上限处丢了调用）：没人为它付费，由你承担；不是中转的故障',
-                )
-              "
-              placement="top"
-            >
-              <el-tag
-                :type="figureTone('withheld', row.figures.withheld)"
-                size="small"
-                effect="plain"
-                tabindex="0"
-              >
-                {{ t('扣下 {p0}', { p0: formatPercent(row.figures.withheld) }) }}
-              </el-tag>
-            </el-tooltip>
-            <el-tooltip :content="t('中转拒绝了转换后的请求的比例')" placement="top">
-              <el-tag
-                :type="figureTone('conversionRejected', row.figures.rejected)"
-                size="small"
-                effect="plain"
-                tabindex="0"
-              >
-                {{ t('转换被拒 {p0}', { p0: formatPercent(row.figures.rejected) }) }}
-              </el-tag>
-            </el-tooltip>
-            <span class="gate__metric">p95 {{ row.figures.p95 }}</span>
-          </template>
-          <span v-else-if="row.status !== 'NOT_OFFERED'" class="gate__metric">
-            {{ t('最近 {p0} 分钟没有发给中转的尝试', { p0: windowMinutes }) }}
-          </span>
+        <p v-if="row.problem" class="gate__problem">{{ row.problem }}</p>
+
+        <div v-if="row.status !== 'NOT_OFFERED'" class="gate__figures">
+          <span class="gate__window">{{ t('最近 {p0} 分钟', { p0: windowMinutes }) }}</span>
+          <MetricStrip v-if="row.figures" :metrics="row.figures" />
+          <span v-else class="gate__none">{{ t('没有发给中转的尝试') }}</span>
           <p v-if="row.pair?.degradedFeatures.length" class="gate__features">
             {{ t('丢掉的请求特性：') }}
             {{
@@ -306,8 +261,6 @@
             }}
           </p>
         </div>
-
-        <p v-if="row.problem" class="gate__problem">{{ row.problem }}</p>
       </article>
     </div>
 
@@ -324,57 +277,86 @@
     }
 
     &__list {
-      min-width: 0;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr));
+      gap: 10px;
     }
   }
 
   .gate {
     display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    gap: 8px 16px;
-    padding: 14px 16px;
-    border-top: 1px solid var(--kp-divider);
-
-    &:first-child {
-      border-top: 0;
-    }
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    padding: 14px 18px;
 
     &.is-off {
-      opacity: 0.65;
+      opacity: 0.6;
+    }
+
+    &__head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px 16px;
     }
 
     &__entry {
       display: flex;
-      flex: 1 1 200px;
       flex-wrap: wrap;
       align-items: center;
       gap: 4px 8px;
       min-width: 0;
 
       strong {
-        font-size: 13.5px;
+        font-size: 14.5px;
+        font-weight: 600;
         color: var(--kp-text);
       }
 
       small {
         flex-basis: 100%;
-        font-size: 11.5px;
-        line-height: 1.45;
+        font-size: 12px;
         color: var(--kp-text-muted);
       }
     }
 
-    &__control {
-      display: flex;
-      flex: 1 1 260px;
-      flex-direction: column;
-      gap: 8px;
-      min-width: 0;
+    &__pair {
+      padding: 1px 8px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      color: var(--kp-text-secondary);
+      background: color-mix(in srgb, var(--kp-text-muted) 12%, transparent);
+      cursor: help;
+
+      &.is-experimental {
+        color: color-mix(in srgb, var(--kp-warning) 75%, var(--kp-text));
+        background: color-mix(in srgb, var(--kp-warning) 16%, transparent);
+      }
+
+      &.is-verified {
+        color: color-mix(in srgb, var(--kp-success) 75%, var(--kp-text));
+        background: color-mix(in srgb, var(--kp-success) 16%, transparent);
+      }
     }
 
     &__keys {
-      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+
+      .el-select {
+        flex: 1 1 auto;
+        min-width: 0;
+      }
+    }
+
+    &__count {
+      flex: 0 0 auto;
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      color: var(--kp-text-muted);
     }
 
     &__option {
@@ -388,38 +370,32 @@
       }
     }
 
-    &__count {
-      font-size: 11.5px;
-      color: var(--kp-text-muted);
+    &__problem {
+      margin: 0;
+      font-size: 12.5px;
+      color: var(--el-color-danger);
     }
 
     &__figures {
       display: flex;
-      flex: 1 1 240px;
       flex-wrap: wrap;
       align-items: center;
-      gap: 6px 8px;
-      min-width: 0;
+      gap: 8px 22px;
+      padding-top: 10px;
+      border-top: 1px solid var(--kp-divider);
     }
 
-    &__metric {
+    &__window,
+    &__none {
       font-size: 12px;
       color: var(--kp-text-muted);
-      font-variant-numeric: tabular-nums;
     }
 
     &__features {
       flex-basis: 100%;
       margin: 0;
       font-size: 12px;
-      color: var(--kp-text-muted);
-    }
-
-    &__problem {
-      flex-basis: 100%;
-      margin: 0;
-      font-size: 12px;
-      color: var(--el-color-warning);
+      color: var(--kp-text-secondary);
     }
   }
 </style>

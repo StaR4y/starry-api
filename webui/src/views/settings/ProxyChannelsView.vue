@@ -7,9 +7,10 @@
    */
   import { nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
   import { ElMessage, ElMessageBox } from 'element-plus';
-  import { Connection, Plus, Refresh } from '@element-plus/icons-vue';
+  import { Connection, Plus, Reading, Refresh } from '@element-plus/icons-vue';
   import PageSection from '@/components/PageSection.vue';
   import { t } from '@/i18n';
+  import { docsLink } from '@/utils/docs';
   import { ApiError } from '@/utils/http';
   import {
     PROXY_NODE_IN_USE,
@@ -241,6 +242,15 @@
 <template>
   <PageSection :title="t('出站代理')" :subtitle="t('运行与安全')" :icon="Connection">
     <template #actions>
+      <el-button
+        tag="a"
+        :icon="Reading"
+        :href="docsLink('ACCOUNT_EGRESS.md')"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        {{ t('使用说明') }}
+      </el-button>
       <el-tooltip :content="t('刷新')">
         <el-button
           :icon="Refresh"

@@ -56,7 +56,7 @@ export function layerHint(key: LayerKey): string {
       return t('被挂起，或额度已耗尽');
     case 'unopened':
       return t(
-        '中转还没有被请求用到：没有任何入口的门控对它开放（或门控是 OFF），或没有已验证的映射。在「跨协议成员」里验证映射，在「门控」里开放入口',
+        '中转还没有被请求用到：没有任何入口的门控对它开放（或门控是 OFF），或没有已验证的映射。在「跨协议中转」页验证映射、在「门控」里开放入口',
       );
     default:
       return t('账号已停用');
@@ -236,13 +236,24 @@ export function batchPlan(
     vendor.members.filter((member) => member.protocol).map((member) => member.accountId),
   );
   const pinned = new Map(
-    vendor.members.filter((member) => !member.protocol).map((member) => [member.accountId, member.tierId]),
+    vendor.members
+      .filter((member) => !member.protocol)
+      .map((member) => [member.accountId, member.tierId]),
   );
-  const plan: BatchPlan = { requests: [], pin: [], unpin: [], unchanged: [], skippedRelay: [], skippedElsewhere: [] };
+  const plan: BatchPlan = {
+    requests: [],
+    pin: [],
+    unpin: [],
+    unchanged: [],
+    skippedRelay: [],
+    skippedElsewhere: [],
+  };
   for (const accountId of new Set(accountIds)) {
     if (relays.has(accountId)) plan.skippedRelay.push(accountId);
-    else if (target !== UNPIN && exclusiveElsewhere.has(accountId)) plan.skippedElsewhere.push(accountId);
-    else if (target === UNPIN) (pinned.has(accountId) ? plan.unpin : plan.unchanged).push(accountId);
+    else if (target !== UNPIN && exclusiveElsewhere.has(accountId))
+      plan.skippedElsewhere.push(accountId);
+    else if (target === UNPIN)
+      (pinned.has(accountId) ? plan.unpin : plan.unchanged).push(accountId);
     else (pinned.get(accountId) === target ? plan.unchanged : plan.pin).push(accountId);
   }
   let version = vendor.version;

@@ -35,6 +35,7 @@
     type MappingDraft,
     type RelayDraft,
   } from './xpMeta';
+  import { sourceTiersDocLink } from './sourceTiersMeta';
 
   const props = defineProps<{
     models: MappingDraft[];
@@ -154,15 +155,11 @@
 <template>
   <section class="map-editor">
     <header class="map-editor__head">
-      <div>
+      <div class="map-editor__title">
         <h4>{{ t('模型映射') }}</h4>
-        <p>
-          {{
-            t(
-              '把目录模型映射到中转自己的模型名（原样发给中转，不能有通配）。只有验证通过的映射才会被请求用到；请求的模型没有映射的，这个中转不参与。',
-            )
-          }}
-        </p>
+        <a :href="sourceTiersDocLink('mappings')" target="_blank" rel="noopener noreferrer">
+          {{ t('说明') }}
+        </a>
       </div>
       <div class="map-editor__actions">
         <el-tooltip :disabled="canFetch" :content="t('先选择账号')" placement="top">
@@ -181,22 +178,13 @@
       </div>
     </header>
 
-    <p class="map-editor__note">
-      {{
-        t(
-          '最大输出是中转的上游给这个模型写的最大输出，可选：客户端没写输出上限的 Responses 请求（Codex 不写）发给这个中转的输出上限取它，不超过该请求的默认输出；不填的中转只给 {p0}。客户端自己写了上限的请求不受影响。',
-          { p0: formatNumber(FALLBACK_OUTPUT_TOKENS) },
-        )
-      }}
-    </p>
-
     <p v-if="upstreamState === 'ready'" class="map-editor__note">{{ upstreamNote }}</p>
     <p v-else-if="upstreamState === 'error'" class="map-editor__note is-warning">
       {{ upstreamError }}
     </p>
 
     <p v-if="!models.length" class="map-editor__empty">
-      {{ t('还没有映射。添加一条：选择目录模型，填写中转给它起的名字和上下文上限。') }}
+      {{ t('还没有映射。') }}
     </p>
 
     <ul v-else class="map-editor__rows">
@@ -394,13 +382,23 @@
         font-weight: 600;
         color: var(--kp-text);
       }
+    }
 
-      p {
-        margin: 4px 0 0;
-        max-width: 560px;
+    &__title {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+
+      a {
         font-size: 12px;
-        line-height: 1.55;
-        color: var(--kp-text-secondary);
+        color: var(--kp-text-muted);
+        text-decoration: none;
+
+        &:hover,
+        &:focus-visible {
+          color: var(--kp-primary);
+          text-decoration: underline;
+        }
       }
     }
 

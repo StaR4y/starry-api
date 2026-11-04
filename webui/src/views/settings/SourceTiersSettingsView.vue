@@ -1,19 +1,22 @@
 <script setup lang="ts">
   /**
    * 号源分级：把一个厂商的账号分成有序的号池（级别，L1 最好），每个号池有名称和价格系数。
-   * 管理员在这里配置厂商开关、号池列表、手动指定账号，也可以先套用预设再改。
+   * 上方选厂商；每个厂商先是概览（是否在服务、主开关、几个数字），下面是号池阶梯（每级一张卡片，配置和实时状态在一起）
+   * 和厂商设置；能登记中转的厂商另有「跨协议中转」一页（中转与门控）。页面不写使用说明，
+   * 各区块的「说明」链接到 docs/SOURCE_TIERS.md 的对应章节。有未保存的修改时，底部出现保存栏。
    *
    * 每个厂商有自己的草稿和版本。保存是整体替换：请求带上草稿所基于的版本，期间被别人改过
    * 就返回 409，页面提示重新加载，不会覆盖别人的修改。门控在草稿里，随「保存」一起写入；跨协议成员（中转）
    * 不经草稿，各自单独保存（只增改那一个成员行，带读取时的版本），所以页面有未保存的修改时不能改它们。
    * 后端报告当前版本能运行什么（能力位），不能运行的开关在这里禁用并说明。
    *
-   * 页面下方的「运行状态」每 15 秒读一次（页面不可见时暂停）：它不属于草稿，读取失败只影响那一块。
+   * 运行状态每 15 秒读一次（页面不可见时暂停），号池卡片、概览、中转和门控的指标都取自它：它不属于草稿，
+   * 读取失败只影响用到它的地方。
    */
   import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
   import { onBeforeRouteLeave } from 'vue-router';
   import { ElMessage, ElMessageBox } from 'element-plus';
-  import { ArrowDown, MagicStick, Plus, Refresh, Sort } from '@element-plus/icons-vue';
+  import { Reading, Refresh, Sort } from '@element-plus/icons-vue';
   import PageSection from '@/components/PageSection.vue';
   import { t } from '@/i18n';
   import { ApiError } from '@/utils/http';
@@ -30,28 +33,24 @@
     type SourceTierWarning,
   } from '@/api/sourceTiers';
   import type { Account, ApiKey } from '@/types/api';
-  import NativePinsPanel from './components/source-tiers/NativePinsPanel.vue';
   import PairGatePanel from './components/source-tiers/PairGatePanel.vue';
-  import TierSectionHead from './components/source-tiers/TierSectionHead.vue';
-  import TierSettingRow from './components/source-tiers/TierSettingRow.vue';
-  import TierStatusPanel from './components/source-tiers/TierStatusPanel.vue';
-  import TierTable from './components/source-tiers/TierTable.vue';
+  import TierLadder from './components/source-tiers/TierLadder.vue';
+  import VendorOverview from './components/source-tiers/VendorOverview.vue';
+  import VendorSettingsCard, {
+    type VendorSwitch,
+  } from './components/source-tiers/VendorSettingsCard.vue';
   import XpMemberDialog from './components/source-tiers/XpMemberDialog.vue';
   import XpMembersPanel from './components/source-tiers/XpMembersPanel.vue';
   import {
-    DEFAULT_REFUSAL_CAP,
-    MAX_REFUSAL_CAP,
-    MAX_TIERS,
-    MIN_REFUSAL_CAP,
     carryRelays,
     draftOf,
     draftSignature,
     enableNote,
     exclusiveRelayIds,
-    newTier,
     placedCounts,
     relaysOfTier,
     replaceRequest,
+    sourceTiersDocLink,
     tierPresets,
     unifyNote,
     unsupportedMessage,
@@ -91,13 +90,23 @@
   const conflict = ref(false);
 
   const current = computed(() => vendors[active.value] ?? null);
-  // 保存的错误属于刚才保存的那个厂商，切换厂商后不再显示
-  watch(active, () => {
+
+  /** 厂商下的两页：号池（阶梯与设置）和跨协议中转；后者只给能登记中转的厂商 */
+  type View = 'tiers' | 'relays';
+  const view = ref<View>('tiers');
+  const viewOptions = computed(() => [
+    { label: t('号池'), value: 'tiers' },
+    { label: t('跨协议中转'), value: 'relays' },
+  ]);
+
+  // 保存的错误属于刚才保存的那个厂商，切换厂商后不再显示；新厂商没有中转页时回到号池页
+  watch(active, (vendor) => {
     saveError.value = '';
     conflict.value = false;
+    if (view.value === 'relays' && !supportsRelays(vendor)) view.value = 'tiers';
   });
   const nativeTiers = computed(() => !!runtime.value?.nativeTiers);
-  /** 「启用」下方的提示：能启用时提醒先升级所有节点，不能启用时说明原因 */
+  /** 「启用」旁的提示：刚打开时提醒先升级所有节点，不能启用时说明原因 */
   const enableNoteText = computed(() =>
     current.value
       ? (enableNote(nativeTiers.value, current.value.loaded.enabled, current.value.draft.enabled) ??
@@ -143,7 +152,7 @@
     if (!document.hidden && state.value === 'ready') void loadStatus();
   }
   const unifyEndpoints = computed(() => !!runtime.value?.unifyEndpoints);
-  /** 「全端点统一」下方的提示：不能运行时说明原因，没有启用分级时说明不起作用，还没升级所有节点时提醒先升级 */
+  /** 「全端点统一」旁的提示：不能运行时说明原因，没有启用分级时说明不起作用，刚打开时提醒先升级所有节点 */
   const unifyNoteText = computed(() =>
     current.value
       ? (unifyNote(
@@ -298,18 +307,12 @@
     if (entry) entry.draft[key] = value;
   }
 
-  function setRefusalCap(value: number | undefined | null) {
-    setDraft('refusalCap', typeof value === 'number' ? value : DEFAULT_REFUSAL_CAP);
+  function setSwitch(key: VendorSwitch, value: boolean) {
+    setDraft(key, value);
   }
 
-  function addTier() {
-    const entry = current.value;
-    if (!entry) return;
-    if (entry.draft.tiers.length >= MAX_TIERS) {
-      ElMessage.warning(t('一个厂商最多 {p0} 个号池', { p0: MAX_TIERS }));
-      return;
-    }
-    entry.draft.tiers = [...entry.draft.tiers, newTier(entry.draft.tiers)];
+  function setRefusalCap(value: number) {
+    setDraft('refusalCap', value);
   }
 
   async function removeTier(tier: TierDraft) {
@@ -320,7 +323,7 @@
     if (relays.length > 0) {
       ElMessage.warning(
         t(
-          '号池「{p0}」里登记着 {p1} 个中转（{p2}）。请先在「跨协议成员」里把它们移到别的号池，或移除它们（页面上有未保存的修改时，要先保存或放弃它们），再删除这个号池。',
+          '号池「{p0}」里登记着 {p1} 个中转（{p2}）。请先在「跨协议中转」页把它们移到别的号池，或移除它们（页面上有未保存的修改时，要先保存或放弃它们），再删除这个号池。',
           {
             p0: tier.name.trim() || tier.tierId,
             p1: relays.length,
@@ -361,7 +364,7 @@
     if (lost.length > 0) {
       ElMessage.warning(
         t(
-          '中转 {p0} 登记的号池不在这个预设里（预设的号池标识：{p1}）。请先在「跨协议成员」里把它们移到预设里有的号池，或移除它们（页面上有未保存的修改时，要先保存或放弃它们），再套用。',
+          '中转 {p0} 登记的号池不在这个预设里（预设的号池标识：{p1}）。请先在「跨协议中转」页把它们移到预设里有的号池，或移除它们（页面上有未保存的修改时，要先保存或放弃它们），再套用。',
           {
             p0: lost.map((relay) => relay.member.accountId).join('、'),
             p1: tiers.map((tier) => tier.tierId).join('、'),
@@ -433,16 +436,17 @@
     void loadStatus();
   }
 
-  const pinCounts = computed(() => {
-    const counts: Record<string, number> = {};
-    for (const pin of current.value?.draft.pins ?? []) {
-      counts[pin.tierKey] = (counts[pin.tierKey] ?? 0) + 1;
-    }
-    return counts;
-  });
-
   const placed = computed(() =>
     current.value ? placedCounts(current.value.loaded, current.value.draft) : {},
+  );
+  /** 概览里的账号数：已保存配置里各号池收下的启用账号数之和；没有保存过号池时没有 */
+  const accountTotal = computed(() => {
+    const loaded = current.value?.loaded;
+    if (!loaded?.configured || !loaded.tiers.length) return null;
+    return Object.values(loaded.tierAccounts ?? {}).reduce((sum, count) => sum + count, 0);
+  });
+  const enabledTierCount = computed(
+    () => current.value?.draft.tiers.filter((tier) => tier.enabled).length ?? 0,
   );
   /**
    * 不能再被固定的账号：这个厂商草稿里登记为中转的（它们已有成员行），以及在别的厂商登记为专用中转的
@@ -514,10 +518,17 @@
     };
   });
 
-  function vendorStatus(vendor: string): string {
+  /** 厂商切换里的状态点：已启用、配置过但没启用、没配置过 */
+  function vendorTone(vendor: string): 'on' | 'set' | 'none' {
     const loaded = vendors[vendor]?.loaded;
-    if (loaded?.enabled) return t('已启用');
-    return loaded?.configured ? t('已配置') : '';
+    if (loaded?.enabled) return 'on';
+    return loaded?.configured ? 'set' : 'none';
+  }
+
+  function vendorToneLabel(vendor: string): string {
+    const tone = vendorTone(vendor);
+    if (tone === 'on') return t('已启用');
+    return tone === 'set' ? t('已配置') : t('未配置');
   }
 
   /* ---------- 离开页面 ---------- */
@@ -559,28 +570,28 @@
 
 <template>
   <PageSection :title="t('号源分级')" :subtitle="t('运行与安全')" :icon="Sort">
-    <template v-if="state === 'ready'" #actions>
-      <el-button :icon="Refresh" :loading="refreshing" :disabled="saving" @click="reload">
-        {{ t('刷新') }}
+    <template #actions>
+      <el-button
+        tag="a"
+        :icon="Reading"
+        :href="sourceTiersDocLink('page')"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        {{ t('使用说明') }}
       </el-button>
-      <el-button v-if="currentDirty" :disabled="saving" @click="discard">
-        {{ t('放弃修改') }}
-      </el-button>
-      <el-button type="primary" :loading="saving" :disabled="!currentDirty" @click="save">
-        {{ t('保存') }}
-      </el-button>
+      <el-tooltip v-if="state === 'ready'" :content="t('刷新')">
+        <el-button
+          :icon="Refresh"
+          :loading="refreshing"
+          :disabled="saving"
+          :aria-label="t('刷新')"
+          @click="reload"
+        />
+      </el-tooltip>
     </template>
 
-    <p class="tiers-intro">
-      {{
-        t(
-          '把一个厂商的账号分成有序的号池：新会话从 1 级开始，一个请求里 1 级的账号全部不可用（包括繁忙）才会用到 2 级，每个号池有自己的价格系数。没有配置的厂商，路由、价格和结算保持不变。',
-        )
-      }}
-      {{ t('这里的分级与「账号池设置」里的一级 / 二级号池熔断策略相互独立。') }}
-    </p>
-
-    <el-skeleton v-if="state === 'loading'" class="tiers-state" :rows="6" animated />
+    <el-skeleton v-if="state === 'loading'" class="tiers-state" :rows="8" animated />
 
     <el-result
       v-else-if="state === 'error'"
@@ -594,246 +605,128 @@
       </template>
     </el-result>
 
-    <template v-else>
+    <div v-else class="tiers-page">
       <el-alert
         v-if="!nativeTiers"
-        class="tiers-alert"
         type="info"
         show-icon
         :closable="false"
-        :title="
-          t(
-            '当前版本只保存号池配置，还不会按它选号或计费：现有的路由、价格和结算保持不变。保存的配置在后续版本支持时才会生效，那时「启用」才能打开。',
-          )
-        "
+        :title="t('当前版本还不能按号池选号和计费，配置可以先保存，等支持的版本再启用。')"
       />
 
-      <el-tabs v-model="active" class="vendor-tabs">
-        <el-tab-pane v-for="vendor in order" :key="vendor" :name="vendor">
-          <template #label>
-            <span class="vendor-tab">
-              {{ vendors[vendor].loaded.label }}
-              <el-tag
-                v-if="vendorStatus(vendor)"
-                size="small"
-                effect="plain"
-                :type="vendors[vendor].loaded.enabled ? 'success' : 'info'"
-              >
-                {{ vendorStatus(vendor) }}
-              </el-tag>
-              <i v-if="isDirty(vendor)" class="vendor-tab__dirty" :title="t('有未保存的修改')" />
-            </span>
-          </template>
-        </el-tab-pane>
-      </el-tabs>
-
-      <div v-if="current" class="tiers-body">
-        <el-alert
-          v-if="saveError"
-          class="tiers-alert"
-          :type="conflict ? 'warning' : 'error'"
-          show-icon
-          :closable="false"
-          :title="saveError"
+      <nav class="vendor-nav" :aria-label="t('厂商')">
+        <button
+          v-for="vendor in order"
+          :key="vendor"
+          type="button"
+          class="vendor-nav__item"
+          :class="{ 'is-active': vendor === active }"
+          :aria-current="vendor === active ? 'page' : undefined"
+          @click="active = vendor"
         >
-          <el-button v-if="conflict" size="small" type="primary" @click="reloadVendor">
-            {{ t('重新加载最新配置') }}
-          </el-button>
-        </el-alert>
+          <i
+            class="vendor-nav__dot"
+            :class="`is-${vendorTone(vendor)}`"
+            :title="vendorToneLabel(vendor)"
+          />
+          {{ vendors[vendor].loaded.label }}
+          <span v-if="isDirty(vendor)" class="vendor-nav__dirty" :title="t('有未保存的修改')" />
+        </button>
+      </nav>
 
-        <div class="tier-settings">
-          <TierSettingRow
-            class="surface-card"
-            :title="t('启用')"
-            :description="
-              t('打开后，这个厂商的请求按号池分级选号，并按号池系数计费；关闭时一切照旧。')
-            "
-            :note="enableNoteText"
-          >
-            <el-switch
-              :model-value="current.draft.enabled"
-              :disabled="saving || (!nativeTiers && !current.draft.enabled)"
-              :aria-label="t('启用')"
-              @update:model-value="setDraft('enabled', Boolean($event))"
-            />
-          </TierSettingRow>
-
-          <TierSettingRow
-            v-if="active === 'anthropic'"
-            class="surface-card"
-            :title="t('全端点统一')"
-            :description="
-              t(
-                'Chat 和 Responses 入口上的 Claude 模型原本只由 Kiro 服务。打开后，它们和 Messages 入口一样先用官方 API Key，再用 Kiro，号池和系数照常生效；Gemini 入口、auto 等路由预设和其他厂商的模型不变。这会让这些请求先用到官方 Key，成本可能上升，所以默认不勾选。',
-              )
-            "
-            :note="unifyNoteText"
-          >
-            <el-switch
-              :model-value="current.draft.unifyEndpoints"
-              :disabled="saving || (!unifyEndpoints && !current.draft.unifyEndpoints)"
-              :aria-label="t('全端点统一')"
-              @update:model-value="setDraft('unifyEndpoints', Boolean($event))"
-            />
-          </TierSettingRow>
-
-          <TierSettingRow
-            class="surface-card"
-            :title="t('公开号池名称')"
-            :description="
-              t('在 /v1/models 的模型信息里附带各号池的名称和价格（不含上游细节）。默认关闭。')
-            "
-          >
-            <el-switch
-              :model-value="current.draft.publicListing"
-              :disabled="saving"
-              :aria-label="t('公开号池名称')"
-              @update:model-value="setDraft('publicListing', Boolean($event))"
-            />
-          </TierSettingRow>
-
-          <TierSettingRow
-            class="surface-card"
-            :title="t('会话保持在降级号池')"
-            :description="
-              t(
-                '默认开启：会话降级后一直留在降级后的号池，空闲 10 分钟后回到 1 级。低级比 1 级贵时，已降级的会话在 1 级恢复后仍按低级价计费，直到空闲。会话所在的号池只记在处理它的那个节点上：多节点部署时，负载均衡若不把同一个会话固定到同一个节点，换了节点的请求会从 1 级重新开始。',
-              )
-            "
-          >
-            <el-switch
-              :model-value="current.draft.stickySessions"
-              :disabled="saving"
-              :aria-label="t('会话保持在降级号池')"
-              @update:model-value="setDraft('stickySessions', Boolean($event))"
-            />
-          </TierSettingRow>
-
-          <TierSettingRow
-            class="surface-card"
-            :title="t('每级拒绝上限')"
-            :description="
-              t(
-                '一个请求在某一级被拒绝（并发、限速、冷却）达到这个次数后改用下一级，范围 {p0} 到 {p1}，默认 {p2}。全局的 64 次上限不变。',
-                { p0: MIN_REFUSAL_CAP, p1: MAX_REFUSAL_CAP, p2: DEFAULT_REFUSAL_CAP },
-              )
-            "
-          >
-            <el-input-number
-              :model-value="current.draft.refusalCap"
-              :min="MIN_REFUSAL_CAP"
-              :max="MAX_REFUSAL_CAP"
-              :step="1"
-              step-strictly
-              :value-on-clear="DEFAULT_REFUSAL_CAP"
-              :disabled="saving"
-              :aria-label="t('每级拒绝上限')"
-              controls-position="right"
-              @update:model-value="setRefusalCap"
-            />
-          </TierSettingRow>
-
-          <TierSettingRow
-            class="surface-card"
-            :title="t('跨级保留槽')"
-            :description="
-              t(
-                '默认开启：重试预算里留一个只能用于跨级的名额，两个 1 级账号都确定失败时仍能用到 2 级，代价是一个请求最多多派发 1 次。关闭则预算用尽即失败。',
-              )
-            "
-          >
-            <el-switch
-              :model-value="current.draft.crossTierReservedSlot"
-              :disabled="saving"
-              :aria-label="t('跨级保留槽')"
-              @update:model-value="setDraft('crossTierReservedSlot', Boolean($event))"
-            />
-          </TierSettingRow>
-        </div>
-
-        <el-alert
-          v-for="warning in warnings"
-          :key="warning.key"
-          class="tiers-alert"
-          type="warning"
-          show-icon
-          :closable="false"
-          :title="warning.title"
-          :description="warning.detail || undefined"
+      <template v-if="current">
+        <VendorOverview
+          :label="current.loaded.label"
+          :enabled="current.draft.enabled"
+          :status="currentStatus"
+          :native-tiers="nativeTiers"
+          :note="enableNoteText"
+          :tier-count="current.draft.tiers.length"
+          :enabled-tier-count="enabledTierCount"
+          :accounts="accountTotal"
+          :window-minutes="status?.windowMinutes ?? 15"
+          :switch-disabled="saving || (!nativeTiers && !current.draft.enabled)"
+          @update:enabled="setDraft('enabled', $event)"
         />
-        <p v-if="warnings.length && currentDirty" class="tiers-note">
-          {{ t('以上提示按已保存的配置计算，保存后更新。') }}
-        </p>
 
-        <section>
-          <TierSectionHead
-            :title="t('号池')"
-            :description="
-              t(
-                '排在越前面级别越好。一个厂商最多 {p0} 个号池；最低一级会收下没有被类别或指定账号归类的账号。',
-                { p0: MAX_TIERS },
-              )
-            "
-          >
-            <el-dropdown v-if="presets.length" trigger="click" @command="applyPreset">
-              <el-button :icon="MagicStick" :disabled="saving">
-                {{ t('套用预设') }}
-                <el-icon class="el-icon--right"><ArrowDown /></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                  <el-dropdown-item v-for="preset in presets" :key="preset.id" :command="preset.id">
-                    <span class="preset-item">
-                      <strong>{{ preset.title }}</strong>
-                      <small>{{ preset.description }}</small>
-                    </span>
-                  </el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
-            <el-button
-              :icon="Plus"
-              :disabled="saving || current.draft.tiers.length >= MAX_TIERS"
-              @click="addTier"
-            >
-              {{ t('添加号池') }}
-            </el-button>
-          </TierSectionHead>
+        <el-segmented
+          v-if="supportsRelays(active)"
+          v-model="view"
+          :options="viewOptions"
+          class="tiers-views"
+        />
 
-          <TierTable
-            :tiers="current.draft.tiers"
+        <div v-if="view === 'tiers'" class="tiers-layout">
+          <TierLadder
+            class="tiers-layout__main"
             :vendor="active"
-            :pin-counts="pinCounts"
-            :placed-counts="placed"
+            :tiers="current.draft.tiers"
+            :pins="current.draft.pins"
+            :relays="current.draft.relayMembers"
+            :accounts="accounts"
+            :relay-account-ids="relayAccountIds"
+            :warnings="current.loaded.warnings"
+            :placed="placed"
+            :status="currentStatus"
+            :status-state="statusState"
+            :status-error="statusError"
+            :status-at="status?.at ?? null"
+            :status-refreshing="statusRefreshing"
+            :window-minutes="status?.windowMinutes ?? 15"
+            :native-tiers="nativeTiers"
+            :presets="presets"
             :copy-enabled="selectors"
             :disabled="saving"
             @update:tiers="setTiers"
+            @update:pins="setPins"
             @remove="removeTier"
-          />
-        </section>
+            @preset="applyPreset"
+            @refresh="loadStatus(true)"
+          >
+            <template v-if="warnings.length" #notice>
+              <div class="tiers-warnings">
+                <el-alert
+                  v-for="warning in warnings"
+                  :key="warning.key"
+                  type="warning"
+                  show-icon
+                  :closable="false"
+                  :title="warning.title"
+                  :description="warning.detail || undefined"
+                />
+                <p v-if="currentDirty" class="tiers-note">
+                  {{ t('以上提示按已保存的配置计算，保存后更新。') }}
+                </p>
+              </div>
+            </template>
+          </TierLadder>
 
-        <TierStatusPanel
-          :vendor="currentStatus"
-          :state="statusState"
-          :error="statusError"
-          :refreshing="statusRefreshing"
-          :at="status?.at ?? null"
-          :window-minutes="status?.windowMinutes ?? 15"
-          :native-tiers="nativeTiers"
-          @refresh="loadStatus(true)"
-        />
+          <aside class="tiers-layout__aside">
+            <VendorSettingsCard
+              :vendor="active"
+              :draft="current.draft"
+              :unify-supported="unifyEndpoints"
+              :unify-note="unifyNoteText"
+              :disabled="saving"
+              @set="setSwitch"
+              @refusal-cap="setRefusalCap"
+            />
+            <el-alert
+              v-if="!supportsRelays(active) && (hiddenMembers.relays || hiddenMembers.gates)"
+              type="info"
+              show-icon
+              :closable="false"
+              :title="
+                t(
+                  '这个厂商含 {p0} 个跨协议成员和 {p1} 条门控设置，本页不编辑它们，保存时原样保留。',
+                  { p0: hiddenMembers.relays, p1: hiddenMembers.gates },
+                )
+              "
+            />
+          </aside>
+        </div>
 
-        <NativePinsPanel
-          :pins="current.draft.pins"
-          :tiers="current.draft.tiers"
-          :accounts="accounts"
-          :relay-account-ids="relayAccountIds"
-          :warnings="current.loaded.warnings"
-          :disabled="saving"
-          @update:pins="setPins"
-        />
-
-        <template v-if="supportsRelays(active)">
+        <div v-else class="relays-layout">
           <XpMembersPanel
             :vendor="current.loaded"
             :accounts="accounts"
@@ -857,113 +750,246 @@
             :disabled="saving || !xpSupported"
             @update:gates="setGates"
           />
+        </div>
 
-          <XpMemberDialog
-            v-model:visible="xpDialog.visible"
-            :vendor="current.loaded"
-            :editing="xpDialog.editing"
-            :accounts="accounts"
-            :runtime="runtime"
-            @saved="onXpSaved"
-            @verified="onXpVerified"
-            @conflict="reloadVendor"
-          />
-        </template>
-
-        <el-alert
-          v-else-if="hiddenMembers.relays || hiddenMembers.gates"
-          class="tiers-alert"
-          type="info"
-          show-icon
-          :closable="false"
-          :title="
-            t('这个厂商含 {p0} 个跨协议成员和 {p1} 条门控设置，本页不编辑它们，保存时原样保留。', {
-              p0: hiddenMembers.relays,
-              p1: hiddenMembers.gates,
-            })
-          "
+        <XpMemberDialog
+          v-if="supportsRelays(active)"
+          v-model:visible="xpDialog.visible"
+          :vendor="current.loaded"
+          :editing="xpDialog.editing"
+          :accounts="accounts"
+          :runtime="runtime"
+          @saved="onXpSaved"
+          @verified="onXpVerified"
+          @conflict="reloadVendor"
         />
-      </div>
-    </template>
+
+        <transition name="save-bar">
+          <div v-if="currentDirty || saveError" class="save-bar" role="status">
+            <p
+              class="save-bar__text"
+              :class="{ 'is-error': !!saveError && !conflict, 'is-warning': conflict }"
+            >
+              <i v-if="!saveError" class="save-bar__dot" />
+              {{ saveError || t('{p0} 有未保存的修改', { p0: current.loaded.label }) }}
+            </p>
+            <div class="save-bar__actions">
+              <el-button v-if="conflict" type="warning" plain @click="reloadVendor">
+                {{ t('重新加载最新配置') }}
+              </el-button>
+              <el-button v-if="currentDirty" :disabled="saving" @click="discard">
+                {{ t('放弃修改') }}
+              </el-button>
+              <el-button v-if="currentDirty" type="primary" :loading="saving" @click="save">
+                {{ t('保存') }}
+              </el-button>
+            </div>
+          </div>
+        </transition>
+      </template>
+    </div>
   </PageSection>
 </template>
 
 <style scoped lang="scss">
-  .tiers-intro {
-    margin: 0 0 16px;
-    font-size: 13px;
-    line-height: 1.6;
-    color: var(--kp-text-secondary);
-  }
-
   .tiers-state {
     min-height: 320px;
   }
 
-  .tiers-alert {
-    margin-bottom: 14px;
+  .tiers-page {
+    container: tiers-page / inline-size;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    min-width: 0;
   }
 
-  .tiers-note {
-    margin: -6px 2px 14px;
-    font-size: 12px;
-    color: var(--kp-text-muted);
-  }
+  .vendor-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
 
-  .vendor-tabs {
-    margin-bottom: 14px;
+    &__item {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      height: 34px;
+      padding: 0 14px;
+      border: 1px solid var(--el-border-color);
+      border-radius: 999px;
+      font: inherit;
+      font-size: 13.5px;
+      color: var(--kp-text-secondary);
+      background: var(--kp-surface);
+      cursor: pointer;
+      transition:
+        color 0.16s ease,
+        border-color 0.16s ease,
+        background-color 0.16s ease,
+        box-shadow 0.16s ease;
 
-    :deep(.el-tabs__header) {
-      margin-bottom: 0;
+      &:hover {
+        color: var(--kp-text);
+        border-color: color-mix(in srgb, var(--kp-primary) 45%, var(--el-border-color));
+      }
+
+      &:focus-visible {
+        outline: 2px solid var(--kp-primary);
+        outline-offset: 2px;
+      }
+
+      &.is-active {
+        font-weight: 600;
+        color: var(--kp-primary);
+        border-color: var(--kp-primary);
+        background: var(--kp-primary-soft);
+        box-shadow: 0 4px 14px color-mix(in srgb, var(--kp-primary) 18%, transparent);
+      }
     }
-  }
 
-  .vendor-tab {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-
-    &__dirty {
+    &__dot {
       width: 7px;
       height: 7px;
+      border-radius: 50%;
+      background: transparent;
+      box-shadow: inset 0 0 0 1.5px var(--kp-text-muted);
+
+      &.is-on {
+        background: var(--kp-success);
+        box-shadow: none;
+      }
+
+      &.is-set {
+        background: var(--kp-text-muted);
+        box-shadow: none;
+      }
+    }
+
+    &__dirty {
+      width: 6px;
+      height: 6px;
       border-radius: 50%;
       background: var(--el-color-warning);
     }
   }
 
-  .tiers-body {
-    display: flex;
-    flex-direction: column;
-    gap: 22px;
-    min-width: 0;
-
-    > :deep(.el-alert) {
-      margin-bottom: 0;
-    }
+  .tiers-views {
+    align-self: flex-start;
+    max-width: 100%;
   }
 
-  .tier-settings {
+  .tiers-layout {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
-    gap: 12px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    align-items: start;
+
+    &__aside {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-width: 0;
+    }
   }
 
-  .preset-item {
+  /* 宽屏时设置放在号池阶梯右侧 */
+  @container tiers-page (min-width: 1080px) {
+    .tiers-layout {
+      grid-template-columns: minmax(0, 1fr) 300px;
+
+      &__aside {
+        position: sticky;
+        top: 16px;
+      }
+    }
+  }
+
+  .relays-layout {
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    max-width: 340px;
-    white-space: normal;
-    line-height: 1.45;
+    gap: 28px;
+    min-width: 0;
+  }
 
-    small {
-      color: var(--kp-text-muted);
+  .tiers-warnings {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .tiers-note {
+    margin: 0 2px;
+    font-size: 12px;
+    color: var(--kp-text-muted);
+  }
+
+  .save-bar {
+    position: sticky;
+    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+    z-index: 5;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 16px;
+    padding: 10px 12px 10px 18px;
+    border: 1px solid var(--kp-border);
+    border-radius: 12px;
+    background: var(--kp-surface-strong);
+    box-shadow: var(--kp-shadow-lg);
+    backdrop-filter: blur(var(--kp-blur)) saturate(160%);
+    -webkit-backdrop-filter: blur(var(--kp-blur)) saturate(160%);
+
+    &__text {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+      margin: 0;
+      font-size: 13.5px;
+      line-height: 1.5;
+      color: var(--kp-text);
+
+      &.is-error {
+        color: var(--el-color-danger);
+      }
+
+      &.is-warning {
+        color: var(--el-color-warning);
+      }
+    }
+
+    &__dot {
+      flex: 0 0 auto;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--el-color-warning);
+    }
+
+    &__actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-left: auto;
+
+      .el-button {
+        margin: 0;
+      }
     }
   }
 
-  @media (max-width: 640px) {
-    .tier-settings {
-      grid-template-columns: minmax(0, 1fr);
-    }
+  .save-bar-enter-active,
+  .save-bar-leave-active {
+    transition:
+      opacity 0.18s ease,
+      transform 0.18s ease;
+  }
+
+  .save-bar-enter-from,
+  .save-bar-leave-to {
+    opacity: 0;
+    transform: translateY(8px);
   }
 </style>

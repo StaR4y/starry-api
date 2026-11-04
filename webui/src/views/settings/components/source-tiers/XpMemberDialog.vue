@@ -29,6 +29,7 @@
   import ProviderBadge from '@/views/accounts/components/ProviderBadge.vue';
   import { shorten } from '@/utils/format';
   import ModelMapEditor from './ModelMapEditor.vue';
+  import { sourceTiersDocLink } from './sourceTiersMeta';
   import {
     DEFAULT_DURATION_SECONDS,
     MAX_DURATION_SECONDS,
@@ -405,18 +406,10 @@
         :closable="false"
         :title="
           t(
-            '这个版本还没有为这个厂商提供任何（入口，厂商）对：中转可以先登记，但门控打不开，请求暂时不会派给它。',
+            '当前版本没有为这个厂商提供任何入口：中转可以先登记，但门控打不开，请求暂时不会派给它。',
           )
         "
       />
-
-      <p class="xp-dialog__intro">
-        {{
-          t(
-            '中转是一把 OpenAI 兼容 Key，在这个号池里替这个厂商的模型服务：网关把请求转成 Chat Completions 发给它，再把应答转回客户端的格式，按这个号池的价格计费。',
-          )
-        }}
-      </p>
 
       <section class="xp-dialog__block">
         <div class="xp-dialog__grid">
@@ -464,101 +457,61 @@
                 :label="tierLabel(tier.level, tier.name, tier.enabled)"
               />
             </el-select>
-            <small class="xp-field__hint">
-              {{ t('中转只在这个号池服务；价格是标准价乘这个号池的系数。') }}
-            </small>
           </label>
         </div>
       </section>
 
       <section class="xp-dialog__block">
-        <h4>{{ t('能力与用量口径') }}</h4>
-        <div class="xp-opts">
-          <div class="xp-opt surface-card">
-            <div>
-              <strong>{{ t('专用') }}</strong>
-              <p>
-                {{
-                  t(
-                    '默认开启：这把 Key 只服务中转的请求，不再服务 GLM 等未分级的兼容模型，也不作为 Responses 链的 owner。',
-                  )
-                }}
-              </p>
+        <div class="xp-dialog__head">
+          <h4>{{ t('成员设置') }}</h4>
+          <a :href="sourceTiersDocLink('members')" target="_blank" rel="noopener noreferrer">
+            {{ t('说明') }}
+          </a>
+        </div>
+        <div class="xp-opts surface-card">
+          <div class="xp-opt">
+            <div class="xp-opt__text">
+              <span>{{ t('专用') }}</span>
               <p v-if="exclusiveNote" class="is-warning">{{ exclusiveNote }}</p>
             </div>
             <el-switch v-model="draft.exclusive" :disabled="saving" :aria-label="t('专用')" />
           </div>
 
-          <div class="xp-opt surface-card">
-            <div>
-              <strong>{{ t('图片') }}</strong>
-              <p>
-                {{
-                  t(
-                    '中转的这些模型能看图。关闭时图片换成「[image omitted]」的标记（模型知道图片在那里，Kiro 也只取文本），而原生账号能看图的 gpt 类请求带了图就不派给中转。',
-                  )
-                }}
-              </p>
+          <div class="xp-opt">
+            <div class="xp-opt__text">
+              <span>{{ t('图片') }}</span>
             </div>
             <el-switch v-model="draft.vision" :disabled="saving" :aria-label="t('图片')" />
           </div>
 
-          <div class="xp-opt surface-card">
-            <div>
-              <strong>json_schema</strong>
-              <p>
-                {{
-                  t(
-                    '中转支持 response_format 的 json_schema。关闭时降为 json_object，或（原生账号会照做的 gpt 类请求）不派给中转。',
-                  )
-                }}
-              </p>
+          <div class="xp-opt">
+            <div class="xp-opt__text">
+              <span>json_schema</span>
             </div>
             <el-switch v-model="draft.jsonSchema" :disabled="saving" aria-label="json_schema" />
           </div>
 
-          <div class="xp-opt surface-card">
-            <div>
-              <strong>priority</strong>
-              <p>
-                {{
-                  t(
-                    '中转支持 service_tier: priority。只有按 fast 计费的 OpenAI 请求会用到；关闭时 fast 请求不派给中转。',
-                  )
-                }}
-              </p>
+          <div class="xp-opt">
+            <div class="xp-opt__text">
+              <span>priority</span>
             </div>
             <el-switch v-model="draft.priorityTier" :disabled="saving" aria-label="priority" />
           </div>
 
-          <div class="xp-opt surface-card">
-            <div>
-              <strong>cache_control</strong>
-              <p>
-                {{
-                  t(
-                    '把客户端消息里的 cache_control 原样发给中转。只在中转认得它时打开，严格的中转会因它回 400。',
-                  )
-                }}
-              </p>
+          <div class="xp-opt">
+            <div class="xp-opt__text">
+              <span>{{ t('cache_control 透传') }}</span>
             </div>
             <el-switch
               v-model="draft.cacheControlPassthrough"
               :disabled="saving"
-              aria-label="cache_control"
+              :aria-label="t('cache_control 透传')"
             />
           </div>
 
-          <div class="xp-opt surface-card">
-            <div>
-              <strong>{{ t('上游流式') }}</strong>
-              <p>
-                {{
-                  t(
-                    '用流式向中转取应答（网关缓冲完再合成给客户端），长生成不会被读超时切断。关闭则整体返回，中转要在读超时内给出第一个字节。',
-                  )
-                }}
-              </p>
+          <div class="xp-opt">
+            <div class="xp-opt__text">
+              <span>{{ t('上游流式') }}</span>
               <p v-if="duration" class="is-warning">{{ duration }}</p>
             </div>
             <el-switch
@@ -568,16 +521,9 @@
             />
           </div>
 
-          <div class="xp-opt surface-card">
-            <div>
-              <strong>{{ t('思考映射') }}</strong>
-              <p>
-                {{
-                  t(
-                    '客户端请求思考时，把预算映射成 reasoning_effort（小于 4k 为 low，小于 16k 为 medium，否则 high）发给中转。中转不认这个参数就选「不发送」。',
-                  )
-                }}
-              </p>
+          <div class="xp-opt">
+            <div class="xp-opt__text">
+              <span>{{ t('思考映射') }}</span>
             </div>
             <el-select
               v-model="draft.reasoningMode"
@@ -594,17 +540,9 @@
             </el-select>
           </div>
 
-          <div class="xp-opt surface-card">
-            <div>
-              <strong>{{ t('单次时限') }}</strong>
-              <p>
-                {{
-                  t(
-                    '一次请求等中转多久（{p0} 到 {p1} 秒）。到时还没完整返回，就当中转可能仍在生成：不再派给别的账号，这次请求不收费，由你承担。',
-                    { p0: MIN_DURATION_SECONDS, p1: MAX_DURATION_SECONDS },
-                  )
-                }}
-              </p>
+          <div class="xp-opt">
+            <div class="xp-opt__text">
+              <span>{{ t('单次时限（秒）') }}</span>
             </div>
             <el-input-number
               :model-value="draft.maxDurationSeconds"
@@ -613,40 +551,41 @@
               :step="30"
               :disabled="saving"
               controls-position="right"
-              :aria-label="t('单次时限')"
+              :aria-label="t('单次时限（秒）')"
               @update:model-value="setDuration"
             />
           </div>
-        </div>
 
-        <div class="xp-caliber surface-card">
-          <h5>{{ t('中转的 prompt_tokens 是否已含缓存') }}</h5>
-          <p>
-            {{
-              t(
-                '网关按平台口径计费：输入含缓存。「含」表示中转报的 prompt_tokens 已经包括缓存读（写）的令牌；「不含」表示它们另外报，网关会加到输入上。配成「含」的错误只会少收；配成「不含」的错误会多收，所以「不含」要缓存探针的证据才能保存。',
-              )
-            }}
-          </p>
-          <div class="xp-caliber__switches">
-            <label>
-              <el-switch v-model="draft.usageCacheReadInPrompt" :disabled="saving" />
+          <div class="xp-opt">
+            <div class="xp-opt__text">
               <span>{{ t('缓存读已含在 prompt_tokens 内') }}</span>
-            </label>
-            <label>
-              <el-switch v-model="draft.usageCacheWriteInPrompt" :disabled="saving" />
-              <span>{{ t('缓存写已含在 prompt_tokens 内') }}</span>
-            </label>
+            </div>
+            <el-switch
+              v-model="draft.usageCacheReadInPrompt"
+              :disabled="saving"
+              :aria-label="t('缓存读已含在 prompt_tokens 内')"
+            />
           </div>
-          <p v-if="unproven" class="is-warning">
-            {{
-              t(
-                '「不含」的设置需要缓存探针的证据（{p0}）。先保存为「含」，下面带缓存探针验证，再按探针的建议改。已有这个中转同一模型名的证据时可以直接保存。',
-                { p0: unproven === 'both' ? t('读和写') : unproven === 'read' ? t('读') : t('写') },
-              )
-            }}
-          </p>
+
+          <div class="xp-opt">
+            <div class="xp-opt__text">
+              <span>{{ t('缓存写已含在 prompt_tokens 内') }}</span>
+            </div>
+            <el-switch
+              v-model="draft.usageCacheWriteInPrompt"
+              :disabled="saving"
+              :aria-label="t('缓存写已含在 prompt_tokens 内')"
+            />
+          </div>
         </div>
+        <p v-if="unproven" class="is-warning xp-dialog__note">
+          {{
+            t(
+              '「不含」的设置需要缓存探针的证据（{p0}）。先保存为「含」，下面带缓存探针验证，再按探针的建议改。已有这个中转同一模型名的证据时可以直接保存。',
+              { p0: unproven === 'both' ? t('读和写') : unproven === 'read' ? t('读') : t('写') },
+            )
+          }}
+        </p>
       </section>
 
       <section class="xp-dialog__block">
@@ -675,13 +614,6 @@
 
       <section class="xp-dialog__block">
         <h4>{{ t('验证') }}</h4>
-        <p class="xp-dialog__note">
-          {{
-            t(
-              '用请求真正使用的客户端和解析器向中转发探针：基本问答、函数调用、两轮工具循环，以及（按设置）流式、图片和缓存标记。全部通过的映射才会被请求用到；设置、模型名或账号地址变了，验证自动失效。探针要花中转的令牌，由你承担；同一个账号 30 秒只能验证一次，整体最长 4 分钟。',
-            )
-          }}
-        </p>
 
         <div v-if="tooManyToVerify" class="xp-verify__pick">
           <span>{{ t('这次验证（最多 {p0} 个）', { p0: MAX_VERIFIED_MAPPINGS }) }}</span>
@@ -696,7 +628,7 @@
 
         <div class="xp-verify">
           <el-checkbox v-model="cacheProbe" :disabled="verifying">
-            {{ t('同时运行缓存探针（每个映射多问两次约 1,200 令牌的提示）') }}
+            {{ t('同时运行缓存探针（每个映射多问两次约 4,800 令牌的提示，由你付费）') }}
           </el-checkbox>
           <el-tooltip :disabled="!verifyBlocked" :content="verifyBlocked" placement="top">
             <span>
@@ -787,16 +719,29 @@
     gap: 16px;
     min-width: 0;
 
-    &__intro,
     &__note {
       margin: 0;
       font-size: 12.5px;
       line-height: 1.6;
-      color: var(--kp-text-secondary);
+      color: var(--kp-text-muted);
     }
 
-    &__note {
-      color: var(--kp-text-muted);
+    &__head {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+
+      a {
+        font-size: 12px;
+        color: var(--kp-text-muted);
+        text-decoration: none;
+
+        &:hover,
+        &:focus-visible {
+          color: var(--kp-primary);
+          text-decoration: underline;
+        }
+      }
     }
 
     &__block {
@@ -865,31 +810,32 @@
   .xp-opts {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
+    column-gap: 40px;
+    padding: 4px 18px;
   }
 
   .xp-opt {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: space-between;
     gap: 14px;
     min-width: 0;
-    padding: 12px 14px;
+    min-height: 44px;
+    padding: 6px 0;
 
-    strong {
-      font-size: 13.5px;
-      color: var(--kp-text);
-    }
+    &__text {
+      min-width: 0;
 
-    p {
-      margin: 4px 0 0;
-      font-size: 12px;
-      line-height: 1.55;
-      color: var(--kp-text-muted);
-    }
+      span {
+        font-size: 13.5px;
+        color: var(--kp-text);
+      }
 
-    .is-warning {
-      color: var(--el-color-warning);
+      p {
+        margin: 2px 0 0;
+        font-size: 12px;
+        line-height: 1.5;
+      }
     }
 
     &__select {
@@ -900,43 +846,6 @@
     :deep(.el-input-number) {
       width: 130px;
       flex: 0 0 auto;
-    }
-  }
-
-  .xp-caliber {
-    padding: 12px 14px;
-
-    h5 {
-      margin: 0;
-      font-size: 13.5px;
-      font-weight: 600;
-      color: var(--kp-text);
-    }
-
-    p {
-      margin: 4px 0 0;
-      font-size: 12px;
-      line-height: 1.55;
-      color: var(--kp-text-muted);
-    }
-
-    .is-warning {
-      color: var(--el-color-warning);
-    }
-
-    &__switches {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px 28px;
-      margin-top: 10px;
-
-      label {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        font-size: 13px;
-        color: var(--kp-text-secondary);
-      }
     }
   }
 
@@ -982,6 +891,10 @@
     .xp-dialog__grid,
     .xp-opts {
       grid-template-columns: minmax(0, 1fr);
+    }
+
+    .xp-opts {
+      padding-inline: 14px;
     }
   }
 </style>

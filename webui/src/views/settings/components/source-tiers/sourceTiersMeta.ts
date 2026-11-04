@@ -1,4 +1,5 @@
 import { t } from '@/i18n';
+import { docsLink } from '@/utils/docs';
 import type { AllocationCategory } from '@/api/allocationDefaults';
 import type { Account } from '@/types/api';
 import type {
@@ -24,6 +25,28 @@ export const MAX_PRICE_FACTOR = 1000;
 export const MIN_REFUSAL_CAP = 4;
 export const MAX_REFUSAL_CAP = 64;
 export const DEFAULT_REFUSAL_CAP = 16;
+
+/**
+ * 页面不写说明，各区块的「说明」链接到 docs/SOURCE_TIERS.md 的这些章节。锚点是 GitHub 按标题生成的，
+ * 改文档标题时要一起改（测试会逐个核对）。
+ */
+export const SOURCE_TIERS_DOC_SECTIONS = {
+  page: '控制台页面',
+  settings: '厂商设置',
+  tiers: '号池卡片',
+  pins: '号池的成员与指定号池',
+  status: '看状态',
+  relays: '跨协议中转',
+  members: '成员设置',
+  mappings: '映射上下文上限图片上限与最大输出',
+  gates: '门控从名单里的-key到所有-key以及紧急开关',
+} as const;
+
+export type SourceTiersDocSection = keyof typeof SOURCE_TIERS_DOC_SECTIONS;
+
+export function sourceTiersDocLink(section: SourceTiersDocSection): string {
+  return docsLink('SOURCE_TIERS.md', SOURCE_TIERS_DOC_SECTIONS[section]);
+}
 
 /** tierId 是 `模型@标识` 写法里的标识，也是成员行引用号池的键 */
 const TIER_ID = /^[a-z0-9][a-z0-9-]{0,31}$/;
@@ -431,7 +454,7 @@ export function unsupportedMessage(items: unknown): string | null {
 }
 
 /**
- * 「启用」开关下方的提示。能启用的版本里，厂商还没启用时提醒先把所有节点升级到支持分级的版本：旧节点不认识这份配置，
+ * 「启用」开关旁的提示。能启用的版本里，刚打开、还没保存时提醒先把所有节点升级到支持分级的版本：旧节点不认识这份配置，
  * 照旧按标准价计费，同一个请求在不同节点上价格就不一样。不能启用的版本里，说明为什么。没有要说的返回 null。
  */
 export function enableNote(
@@ -440,7 +463,7 @@ export function enableNote(
   draftEnabled: boolean,
 ): string | null {
   if (nativeTiers) {
-    return loadedEnabled
+    return loadedEnabled || !draftEnabled
       ? null
       : t(
           '所有节点都升级到支持号源分级的版本后再启用：旧版本的节点不按号池选号，会按标准价计费，同一个请求在不同节点上价格不同。',
@@ -452,8 +475,8 @@ export function enableNote(
 }
 
 /**
- * 「全端点统一」开关下方的提示。不能运行它的版本里，说明为什么。能运行时：厂商没有启用分级，开关保存了也不起作用，要说；
- * 还没有保存过打开的状态时，提醒先把所有节点升级到支持它的版本（旧节点仍只用 Kiro 服务 Chat 和 Responses 上的 Claude 模型，
+ * 「全端点统一」开关旁的提示。不能运行它的版本里，说明为什么。能运行时：厂商没有启用分级，开关保存了也不起作用，要说；
+ * 刚打开、还没保存时，提醒先把所有节点升级到支持它的版本（旧节点仍只用 Kiro 服务 Chat 和 Responses 上的 Claude 模型，
  * 同一个请求在不同节点上走法不同）。没有要说的返回 null。
  */
 export function unifyNote(
@@ -470,7 +493,7 @@ export function unifyNote(
   if (draftUnify && !draftEnabled) {
     return t('这个厂商还没有启用分级，全端点统一要等「启用」打开后才会生效。');
   }
-  return loadedUnify
+  return loadedUnify || !draftUnify
     ? null
     : t(
         '所有节点都升级到支持全端点统一的版本后再打开：旧版本的节点仍只用 Kiro 服务 Chat 和 Responses 入口上的 Claude 模型，同一个请求在不同节点上的走法不同。',

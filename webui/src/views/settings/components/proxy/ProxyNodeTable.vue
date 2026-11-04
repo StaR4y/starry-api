@@ -9,7 +9,7 @@
   import type { ProxyChannel, ProxySubscription } from '@/api/proxyChannels';
   import ProxyNodeStatus from './ProxyNodeStatus.vue';
   import ProxyProbeCell from './ProxyProbeCell.vue';
-  import { canTest, nodeStatus, routeLabel } from './helpers';
+  import { canTest, nodeStatus, routeLabel, type StatusGroup } from './helpers';
 
   const MANUAL = '__manual__';
 
@@ -89,6 +89,38 @@
     props.batch.total ? Math.round((props.batch.done / props.batch.total) * 100) : 0,
   );
 
+  /** 状态筛选：各组的节点数（按来源、线路和关键字筛过之后），点一下只看这一组 */
+  const STATUS_GROUPS: { value: StatusGroup; label: () => string }[] = [
+    { value: 'active', label: () => t('可用') },
+    { value: 'pending', label: () => t('待加载') },
+    { value: 'abnormal', label: () => t('异常') },
+    { value: 'disabled', label: () => t('已停用') },
+  ];
+  const statusCounts = computed(() => {
+    const keyword = filters.keyword.trim().toLowerCase();
+    const counts: Record<string, number> = { all: 0 };
+    for (const node of props.channels) {
+      if (!matchesSource(node)) continue;
+      if (filters.route && node.route !== filters.route) continue;
+      if (
+        keyword &&
+        ![node.name, node.protocol, node.subscriptionName, node.lastTestExitIp].some((field) =>
+          (field ?? '').toLowerCase().includes(keyword),
+        )
+      ) {
+        continue;
+      }
+      const group = nodeStatus(node, props.mihomoEnabled).group;
+      counts.all += 1;
+      counts[group] = (counts[group] ?? 0) + 1;
+    }
+    return counts;
+  });
+
+  function setStatus(value: string) {
+    filters.status = filters.status === value ? '' : value;
+  }
+
   function clearFilters() {
     Object.assign(filters, { keyword: '', route: '', status: '' });
     source.value = '';
@@ -128,6 +160,29 @@
     </header>
 
     <div class="node-filters">
+      <div class="node-status-chips" role="group" :aria-label="t('状态')">
+        <button
+          type="button"
+          class="status-chip"
+          :class="{ 'is-selected': !filters.status }"
+          @click="filters.status = ''"
+        >
+          {{ t('全部') }}
+          <span>{{ statusCounts.all }}</span>
+        </button>
+        <button
+          v-for="group in STATUS_GROUPS"
+          :key="group.value"
+          type="button"
+          class="status-chip"
+          :class="[`group-${group.value}`, { 'is-selected': filters.status === group.value }]"
+          :disabled="!statusCounts[group.value] && filters.status !== group.value"
+          @click="setStatus(group.value)"
+        >
+          <i />{{ group.label() }}
+          <span>{{ statusCounts[group.value] ?? 0 }}</span>
+        </button>
+      </div>
       <el-input
         v-model="filters.keyword"
         class="node-filters__search"
@@ -160,18 +215,6 @@
         <el-option :label="routeLabel('DIRECT_PROXY')" value="DIRECT_PROXY" />
         <el-option :label="routeLabel('MIHOMO')" value="MIHOMO" />
       </el-select>
-      <el-select
-        v-model="filters.status"
-        class="node-filters__select"
-        :placeholder="t('全部状态')"
-        :aria-label="t('状态')"
-        clearable
-      >
-        <el-option :label="t('可用')" value="active" />
-        <el-option :label="t('待加载')" value="pending" />
-        <el-option :label="t('异常')" value="abnormal" />
-        <el-option :label="t('已停用')" value="disabled" />
-      </el-select>
     </div>
 
     <div v-if="batch.running && batch.total > 1" class="node-progress" role="status">
@@ -198,28 +241,26 @@
           </div>
         </template>
         <el-table-column type="selection" width="36" reserve-selection />
-        <el-table-column :label="t('节点')" min-width="140">
+        <el-table-column :label="t('节点')" min-width="170">
           <template #default="{ row }">
             <div class="node-name">{{ row.name }}</div>
             <div class="node-source">
-              {{ row.subscriptionName || t('手动添加') }} · {{ row.protocol }}
-            </div>
-          </template>
-        </el-table-column>
-        <el-table-column :label="t('线路与状态')" width="140">
-          <template #default="{ row }">
-            <ProxyNodeStatus :node="row" :mihomo-enabled="mihomoEnabled" />
-            <div class="node-route">
-              <el-tag
-                size="small"
-                effect="plain"
-                :type="
-                  row.route === 'DIRECT_PROXY' ? 'success' : mihomoEnabled ? 'info' : 'warning'
+              <span class="node-protocol">{{ row.protocol }}</span>
+              <span
+                class="node-route"
+                :class="
+                  row.route === 'DIRECT_PROXY' ? 'is-direct' : mihomoEnabled ? '' : 'is-warning'
                 "
               >
                 {{ routeLabel(row.route) }}
-              </el-tag>
+              </span>
+              <span>{{ row.subscriptionName || t('手动添加') }}</span>
             </div>
+          </template>
+        </el-table-column>
+        <el-table-column :label="t('状态')" width="116">
+          <template #default="{ row }">
+            <ProxyNodeStatus :node="row" :mihomo-enabled="mihomoEnabled" />
           </template>
         </el-table-column>
         <el-table-column :label="t('最近测试')" min-width="130">
@@ -341,16 +382,95 @@
   .node-filters {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: 8px;
 
     &__search {
-      flex: 1 1 200px;
+      flex: 1 1 180px;
       min-width: 0;
     }
 
     &__select {
-      flex: 0 1 136px;
+      flex: 0 1 130px;
       min-width: 110px;
+    }
+  }
+
+  .node-status-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    flex-basis: 100%;
+  }
+
+  .status-chip {
+    --chip-dot: var(--kp-text-muted);
+
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 12px;
+    border: 1px solid var(--el-border-color);
+    border-radius: 999px;
+    font: inherit;
+    font-size: 12.5px;
+    color: var(--kp-text-secondary);
+    background: var(--kp-surface);
+    cursor: pointer;
+    transition:
+      color 0.16s ease,
+      border-color 0.16s ease,
+      background-color 0.16s ease;
+
+    i {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--chip-dot);
+    }
+
+    span {
+      font-variant-numeric: tabular-nums;
+      color: var(--kp-text-muted);
+    }
+
+    &:hover:not(:disabled) {
+      color: var(--kp-text);
+      border-color: color-mix(in srgb, var(--kp-primary) 45%, var(--el-border-color));
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--kp-primary);
+      outline-offset: 2px;
+    }
+
+    &.is-selected {
+      font-weight: 600;
+      color: var(--kp-primary);
+      border-color: var(--kp-primary);
+      background: var(--kp-primary-soft);
+
+      span {
+        color: inherit;
+      }
+    }
+
+    &:disabled {
+      cursor: default;
+      opacity: 0.5;
+    }
+
+    &.group-active {
+      --chip-dot: var(--kp-success);
+    }
+
+    &.group-pending {
+      --chip-dot: var(--el-color-info);
+    }
+
+    &.group-abnormal {
+      --chip-dot: var(--kp-danger);
     }
   }
 
@@ -390,8 +510,37 @@
     overflow-wrap: anywhere;
   }
 
+  .node-source {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 8px;
+    margin-top: 2px;
+  }
+
+  .node-protocol {
+    font-family: var(--el-font-family-monospace, ui-monospace, SFMono-Regular, Menlo, monospace);
+    font-size: 11.5px;
+    color: var(--kp-text-secondary);
+  }
+
   .node-route {
-    margin-top: 4px;
+    padding: 0 6px;
+    border-radius: 4px;
+    font-size: 11.5px;
+    line-height: 18px;
+    color: var(--kp-text-secondary);
+    background: color-mix(in srgb, var(--kp-text-muted) 12%, transparent);
+
+    &.is-direct {
+      color: color-mix(in srgb, var(--kp-success) 75%, var(--kp-text));
+      background: color-mix(in srgb, var(--kp-success) 14%, transparent);
+    }
+
+    &.is-warning {
+      color: color-mix(in srgb, var(--kp-warning) 80%, var(--kp-text));
+      background: color-mix(in srgb, var(--kp-warning) 16%, transparent);
+    }
   }
 
   .node-actions {

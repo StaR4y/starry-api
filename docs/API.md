@@ -596,7 +596,7 @@ GET /admin/source-tiers/me?provider={provider}
     - `cache_control`（成员透传 `cache_control` 时）是带 `{type: ephemeral}` 标记的短问题（Claude Code 的请求就带着它，拒绝标记的中转会因此验证不通过）。
   - `basic` 不通过时其余探针不发（`SKIPPED`），以免白花钱。探针请求和真实请求走同一条白名单、规范化和严格检查，工具探针按成员的流式设置读答案。
   - 全部必需的探针通过后，写入 `verified_at` 和 `verified_hash`（成员的设置、目录模型、中转给它的名字、账号的 provider 和 base URL 的指纹）。映射在这些没变之前都算已验证，账号改了 base URL 或映射改了名字，验证就自动失效。有任何一个探针失败，就把原来的验证收回，因为中转已经不是验证时的样子。探针要几秒钟，期间配置若被改动（指纹变了），那个映射不写入，结果里标 `stale: true`。
-  - 缓存探针不影响是否通过，只给建议：把约 1,200 个令牌的同一个提示问两次（成员透传 `cache_control` 时提示带标记，只认标记的中转也看得到缓存），从两次的 `prompt_tokens` 和缓存字段判断中转的 prompt 是否已经含缓存读 / 写。`cache.readInPrompt` / `writeInPrompt` 是 `true`、`false` 或 `null`（数字不足以判断，`cache.message` 说明原因），`readEvidence` / `writeEvidence` 是依据的数字。
+  - 缓存探针不影响是否通过，只给建议：把约 4,800 个令牌的同一个提示问两次（成员透传 `cache_control` 时提示带标记，只认标记的中转也看得到缓存），从两次的 `prompt_tokens` 和缓存字段判断中转的 prompt 是否已经含缓存读 / 写。`cache.readInPrompt` / `writeInPrompt` 是 `true`、`false` 或 `null`（数字不足以判断，`cache.message` 说明原因），`readEvidence` / `writeEvidence` 是依据的数字。
   - 一次验证整体最长 4 分钟：回答不超过 128 个令牌的探针（缓存探针的每一次调用也算）各给 30 秒，其余（如给推理留 512 个令牌的 `basic`）60 秒。剩余时间少于该探针的限时就以剩余时间为限，不足 1 秒的探针不再发出，标为 `SKIPPED`（`Not asked: the verification ran out of time`，不算通过）。所以一个每次都拖到限时才回答的中转不会让一次请求占着账号的验证名额近一小时。
   - 探针由运营者付费，所以同一个账号 30 秒只能验证一次，不能同时验证两次（`429 SOURCE_VERIFY_RATE_LIMITED`，`data.retryAfterSeconds`；限流是每个节点各自的）；账号不是这个厂商的中转返回 `404 SOURCE_TIER_MEMBER_NOT_FOUND`。
 - **「不含」口径需要证据**：成员的 `usageCacheReadInPrompt` / `usageCacheWriteInPrompt` 设为 `false`（中转的 `prompt_tokens` **不含**缓存读 / 写，计费时把它们加到输入上）只有缓存探针在这个中转、这个名字上得出 `false` 才能保存，否则 `400 SOURCE_TIER_CACHE_EVIDENCE_REQUIRED`；设成 `true`（含）不需要证据，因为设错了只会少收。
