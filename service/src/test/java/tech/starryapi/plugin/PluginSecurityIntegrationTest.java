@@ -182,7 +182,9 @@ class PluginSecurityIntegrationTest {
         var challenge = security.send(actor, "session-one", password).block();
         security.enable(actor, "session-one", accepted(challenge, code.get(), "en-US")).block();
         var english = agreements.get(LegalAgreements.Kind.PLUGIN, "en-US");
-        var details = db.sql("SELECT detail FROM plugin_audit WHERE action = 'DEVELOPER_MODE' AND outcome = 'ENABLED'")
+        // The audit keeps the rows of earlier tests, so the newest one is this test's.
+        var details = db.sql("SELECT detail FROM plugin_audit WHERE action = 'DEVELOPER_MODE' AND outcome = 'ENABLED'"
+                + " ORDER BY id DESC LIMIT 1")
             .map(row -> row.get("detail", String.class)).all().collectList().block();
         assertThat(details).singleElement().asString()
             .contains("plugin agreement accepted (plugin " + english.version() + " en-US sha256:" + english.sha256() + ")");
