@@ -8,7 +8,13 @@ import { t } from '@/i18n';
 import { defineStore } from 'pinia';
 import { authApi } from '@/api';
 import { ApiError, getStoredToken, setStoredToken } from '@/utils/http';
-import type { AdminPermissions, AdminUser, LoginRequest, RegisterRequest } from '@/types/api';
+import type {
+  AdminPermissions,
+  AdminUser,
+  LegalAgreementRef,
+  LoginRequest,
+  RegisterRequest,
+} from '@/types/api';
 
 interface AuthState {
   token: string | null;
@@ -96,9 +102,9 @@ export const useAuthStore = defineStore('auth', {
       return result;
     },
 
-    async acceptLegalConsent() {
+    async acceptLegalConsent(agreement: LegalAgreementRef) {
       const token = this.token;
-      const permissions = await authApi.acceptLegalConsent();
+      const permissions = await authApi.acceptLegalConsent(agreement);
       if (this.token === token) {
         this.permissions = permissions;
         this.permissionsToken = token;

@@ -27,7 +27,7 @@ import tech.starryapi.common.ApiException;
 class PluginSecurityIntegrationTest {
     @Configuration
     @EnableAutoConfiguration
-    @Import({PluginStore.class, PluginSecurityService.class, PasswordHasher.class})
+    @Import({PluginStore.class, PluginSecurityService.class, PasswordHasher.class, LegalAgreements.class})
     static class Config {
         @Bean AdminUserRepository users() { return mock(AdminUserRepository.class); }
         @Bean PluginVerificationMailer mailer() { return mock(PluginVerificationMailer.class); }
@@ -35,6 +35,7 @@ class PluginSecurityIntegrationTest {
     @Autowired DatabaseClient db;
     @Autowired PluginStore store;
     @Autowired PluginSecurityService security;
+    @Autowired LegalAgreements agreements;
     @Autowired PasswordHasher hasher;
     @Autowired AdminUserRepository users;
     @Autowired PluginVerificationMailer mailer;
@@ -143,7 +144,7 @@ class PluginSecurityIntegrationTest {
 
     @Test void concurrentVerificationConsumesChallengeExactlyOnce() {
         var challenge = security.send(actor, "session-one", password).block();
-        var input = new PluginDtos.Enable(password, challenge.id(), code.get(), true);
+        var input = accepted(challenge, code.get());
         var results = Flux.range(0, 6).flatMap(i -> security.enable(actor, "session-one", input)
             .thenReturn(true).onErrorReturn(false), 6).collectList().block();
         assertThat(results.stream().filter(Boolean::booleanValue).count()).isEqualTo(1);
@@ -151,12 +152,53 @@ class PluginSecurityIntegrationTest {
 
     @Test void missingRiskAcceptanceIsRejected() {
         var challenge = security.send(actor, "session-one", password).block();
-        assertThatThrownBy(() -> security.enable(actor, "session-one",
-            new PluginDtos.Enable(password, challenge.id(), code.get(), false)).block()).isInstanceOf(ApiException.class);
+        var agreement = agreements.get(LegalAgreements.Kind.PLUGIN, "zh-CN");
+        assertThatThrownBy(() -> security.enable(actor, "session-one", new PluginDtos.Enable(password, challenge.id(),
+            code.get(), false, agreement.version(), agreement.locale(), agreement.sha256())).block())
+            .isInstanceOfSatisfying(ApiException.class,
+                error -> assertThat(error.getCode()).isEqualTo("PLUGIN_RISK_ACCEPTANCE_REQUIRED"));
         assertThat(store.security().block().enabled()).isFalse();
     }
 
+    @Test void anAcceptanceOfAnotherTextThanThePluginAgreementIsRejected() {
+        var challenge = security.send(actor, "session-one", password).block();
+        var agreement = agreements.get(LegalAgreements.Kind.PLUGIN, "zh-CN");
+        for (var wrong : java.util.List.of(
+            new PluginDtos.Enable(password, challenge.id(), code.get(), true, null, null, null),
+            new PluginDtos.Enable(password, challenge.id(), code.get(), true, "0.9", agreement.locale(), agreement.sha256()),
+            new PluginDtos.Enable(password, challenge.id(), code.get(), true, agreement.version(), agreement.locale(),
+                "0".repeat(64)),
+            // The digest of the Chinese text does not stand for the English one.
+            new PluginDtos.Enable(password, challenge.id(), code.get(), true, agreement.version(), "en-US",
+                agreement.sha256()))) {
+            assertThatThrownBy(() -> security.enable(actor, "session-one", wrong).block())
+                .isInstanceOfSatisfying(ApiException.class,
+                    error -> assertThat(error.getCode()).isEqualTo("PLUGIN_AGREEMENT_CHANGED"));
+        }
+        assertThat(store.security().block().enabled()).isFalse();
+    }
+
+    @Test void theAuditNamesTheAgreementThatWasAccepted() {
+        var challenge = security.send(actor, "session-one", password).block();
+        security.enable(actor, "session-one", accepted(challenge, code.get(), "en-US")).block();
+        var english = agreements.get(LegalAgreements.Kind.PLUGIN, "en-US");
+        var details = db.sql("SELECT detail FROM plugin_audit WHERE action = 'DEVELOPER_MODE' AND outcome = 'ENABLED'")
+            .map(row -> row.get("detail", String.class)).all().collectList().block();
+        assertThat(details).singleElement().asString()
+            .contains("plugin agreement accepted (plugin " + english.version() + " en-US sha256:" + english.sha256() + ")");
+    }
+
+    private PluginDtos.Enable accepted(PluginDtos.Challenge challenge, String value) {
+        return accepted(challenge, value, "zh-CN");
+    }
+
+    private PluginDtos.Enable accepted(PluginDtos.Challenge challenge, String value, String locale) {
+        var agreement = agreements.get(LegalAgreements.Kind.PLUGIN, locale);
+        return new PluginDtos.Enable(password, challenge.id(), value, true, agreement.version(), agreement.locale(),
+            agreement.sha256());
+    }
+
     private void enable(PluginDtos.Challenge challenge, String session, String value) {
-        security.enable(actor, session, new PluginDtos.Enable(password, challenge.id(), value, true)).block();
+        security.enable(actor, session, accepted(challenge, value)).block();
     }
 }

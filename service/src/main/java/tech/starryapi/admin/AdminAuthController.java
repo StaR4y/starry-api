@@ -21,6 +21,7 @@ public class AdminAuthController implements AdminAuthApi {
     private final LoginThrottle loginThrottle;
     private tech.starryapi.config.PublicSiteUrl publicSiteUrl;
     private LegalConsentService legalConsentService;
+    private LegalAgreements legalAgreements;
 
     public AdminAuthController(
         AdminUserService adminUserService,
@@ -92,14 +93,30 @@ public class AdminAuthController implements AdminAuthApi {
     }
 
     @Override
-    public Mono<ApiResponse<AdminDtos.AdminPermissions>> acceptLegalConsent(ServerWebExchange exchange) {
+    public Mono<ApiResponse<AdminDtos.LegalAgreement>> legalAgreement(ServerWebExchange exchange, String kind, String locale) {
+        adminAuth.verify(exchange);
+        LegalAgreements.Kind which = LegalAgreements.Kind.of(kind);
+        if (which == null || legalAgreements == null) {
+            return Mono.error(new tech.starryapi.common.ApiException(org.springframework.http.HttpStatus.NOT_FOUND,
+                "LEGAL_AGREEMENT_NOT_FOUND", "No such agreement"));
+        }
+        LegalAgreements.Agreement agreement = legalAgreements.get(which, locale);
+        return Mono.just(ApiResponse.ok(new AdminDtos.LegalAgreement(which.id(), agreement.version(), agreement.locale(),
+            agreement.title(), agreement.markdown(), agreement.sha256())));
+    }
+
+    @Override
+    public Mono<ApiResponse<AdminDtos.AdminPermissions>> acceptLegalConsent(
+        ServerWebExchange exchange,
+        AdminDtos.LegalConsentRequest request
+    ) {
         exchange.getResponse().getHeaders().setCacheControl(org.springframework.http.CacheControl.noStore());
         AdminPrincipal principal = adminAuth.verify(exchange);
         if (legalConsentService == null) {
             return Mono.error(new tech.starryapi.common.ApiException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE,
                 "LEGAL_CONSENT_UNAVAILABLE", "Consent cannot be recorded on this node"));
         }
-        return legalConsentService.accept(principal).map(ApiResponse::ok);
+        return legalConsentService.accept(principal, request).map(ApiResponse::ok);
     }
 
     @Override
@@ -155,6 +172,11 @@ public class AdminAuthController implements AdminAuthApi {
     @Autowired(required = false)
     void setLegalConsentService(LegalConsentService legalConsentService) {
         this.legalConsentService = legalConsentService;
+    }
+
+    @Autowired(required = false)
+    void setLegalAgreements(LegalAgreements legalAgreements) {
+        this.legalAgreements = legalAgreements;
     }
 
     @Autowired(required = false)

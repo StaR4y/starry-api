@@ -81,8 +81,16 @@ export const pluginsApi = {
   status: () => unwrap<PluginStatus>(http.get(`${base}`)),
   sendCode: (password: string) =>
     unwrap<PluginChallenge>(http.post(`${base}/verification`, { password })),
-  enable: (payload: { password: string; challengeId: string; code: string; acceptRisk: boolean }) =>
-    unwrap<boolean>(http.post(`${base}/developer-mode`, payload)),
+  /** 开启开发者模式：Root 密码、邮箱验证码，以及同意的《插件许可与使用协议》（读到的版本、语言和 SHA-256） */
+  enable: (payload: {
+    password: string;
+    challengeId: string;
+    code: string;
+    acceptRisk: boolean;
+    agreementVersion: string;
+    agreementLocale: string;
+    agreementSha256: string;
+  }) => unwrap<boolean>(http.post(`${base}/developer-mode`, payload)),
   disable: () => unwrap<boolean>(http.delete(`${base}/developer-mode`, { timeout: 90_000 })),
   upload(file: File) {
     const body = new FormData();
@@ -108,7 +116,9 @@ export const pluginsApi = {
     unwrap<PluginAudit[]>(http.get(`${base}/audit`, { params: { plugin, before } })),
   settingPages: () => unwrap<PluginSettingPage[]>(http.get('/system/plugin-settings')),
   moduleSettings: (id: string) =>
-    unwrap<PluginModuleSettings>(http.get(`/admin/plugin-modules/${encodeURIComponent(id)}/settings`)),
+    unwrap<PluginModuleSettings>(
+      http.get(`/admin/plugin-modules/${encodeURIComponent(id)}/settings`),
+    ),
   saveModuleSettings: (id: string, config: Record<string, unknown>) =>
     unwrap<PluginModuleSettings>(
       http.put(`/admin/plugin-modules/${encodeURIComponent(id)}/settings`, config),

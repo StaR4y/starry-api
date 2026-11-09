@@ -4,6 +4,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -30,12 +31,28 @@ public final class AdminDtos {
 
     /**
      * What the console may show the signed-in administrator. {@code legalConsentRequired} is true only for Root, until
-     * Root has agreed to the licence, the third-party licences and the disclaimer once for this deployment.
+     * Root has agreed to the licence and the Deployment and Operation Agreement once for this deployment.
      */
     public record AdminPermissions(boolean root, boolean legalConsentRequired) {
         public AdminPermissions(boolean root) {
             this(root, false);
         }
+    }
+
+    /**
+     * GET /auth/legal-agreements/{kind}: one language of the Deployment and Operation Agreement ("deployment") or the
+     * Plugin License and Use Agreement ("plugin"), as Markdown, with the version and the SHA-256 of that exact text,
+     * which a consent quotes back.
+     */
+    public record LegalAgreement(String kind, String version, String locale, String title, String markdown, String sha256) {
+    }
+
+    /** POST /auth/legal-consent: the text of the Deployment and Operation Agreement that Root read and agreed to. */
+    public record LegalConsentRequest(
+        @NotBlank @Size(max = 16) String version,
+        @NotBlank @Size(max = 16) String locale,
+        @NotBlank @Pattern(regexp = "[0-9a-fA-F]{64}") String sha256
+    ) {
     }
 
     public record ChangePasswordRequest(

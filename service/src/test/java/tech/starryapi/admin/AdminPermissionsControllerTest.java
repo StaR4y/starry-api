@@ -1,6 +1,7 @@
 package tech.starryapi.admin;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -57,16 +58,27 @@ class AdminPermissionsControllerTest {
         WebTestClient withConsent = WebTestClient.bindToController(controller)
             .controllerAdvice(new GlobalExceptionHandler()).build();
         when(consent.permissions(any())).thenReturn(Mono.just(new AdminDtos.AdminPermissions(true, true)));
-        when(consent.accept(any())).thenReturn(Mono.just(new AdminDtos.AdminPermissions(true, false)));
+        when(consent.accept(any(), any())).thenReturn(Mono.just(new AdminDtos.AdminPermissions(true, false)));
+        String digest = "b".repeat(64);
         String token = session(false);
 
         withConsent.get().uri("/auth/permissions").headers(headers -> headers.setBearerAuth(token))
             .exchange().expectStatus().isOk()
             .expectBody().jsonPath("$.data.root").isEqualTo(true).jsonPath("$.data.legalConsentRequired").isEqualTo(true);
         withConsent.post().uri("/auth/legal-consent").headers(headers -> headers.setBearerAuth(token))
+            .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+            .bodyValue(java.util.Map.of("version", "1.0", "locale", "zh-CN", "sha256", digest))
             .exchange().expectStatus().isOk().expectHeader().valueEquals("Cache-Control", "no-store")
             .expectBody().jsonPath("$.data.legalConsentRequired").isEqualTo(false);
-        withConsent.post().uri("/auth/legal-consent").exchange().expectStatus().isUnauthorized();
+        verify(consent).accept(any(), eq(new AdminDtos.LegalConsentRequest("1.0", "zh-CN", digest)));
+        // A consent has to say which text it agrees to.
+        withConsent.post().uri("/auth/legal-consent").headers(headers -> headers.setBearerAuth(token))
+            .contentType(org.springframework.http.MediaType.APPLICATION_JSON).bodyValue(java.util.Map.of())
+            .exchange().expectStatus().isBadRequest();
+        withConsent.post().uri("/auth/legal-consent")
+            .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+            .bodyValue(java.util.Map.of("version", "1.0", "locale", "zh-CN", "sha256", digest))
+            .exchange().expectStatus().isUnauthorized();
         verify(users, never()).permissions(any());
     }
 

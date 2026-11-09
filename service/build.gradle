@@ -57,6 +57,15 @@ def prepareWebuiRuntimeResources = tasks.register('prepareWebuiRuntimeResources'
     }
 }
 
+// The deployment and plugin agreements (docs/legal) travel in the jar: the console shows them from there, and the
+// service records the version and digest of the text that was accepted (LegalAgreements).
+tasks.named('processResources') {
+    from(rootProject.layout.projectDirectory.dir('docs/legal')) {
+        include '*.md'
+        into 'legal'
+    }
+}
+
 tasks.named('bootRun') {
     dependsOn prepareWebuiRuntimeResources
     classpath webuiRuntimeResourcesDir

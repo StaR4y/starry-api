@@ -17,11 +17,29 @@ export interface ApiResponse<T> {
 
 export type AdminUserRole = 'ADMIN' | 'USER';
 
-/** GET /auth/permissions. legalConsentRequired: Root has not yet agreed to the licence and the disclaimer. */
+/** GET /auth/permissions. legalConsentRequired: Root has not yet agreed to the licence and the deployment agreement. */
 export interface AdminPermissions {
   root: boolean;
   legalConsentRequired?: boolean;
 }
+
+export type LegalAgreementKind = 'deployment' | 'plugin';
+
+/**
+ * GET /auth/legal-agreements/{kind}: one language of the Deployment and Operation Agreement or the Plugin License and
+ * Use Agreement (docs/legal), with the version and the SHA-256 of that exact text, which an acceptance quotes back.
+ */
+export interface LegalAgreement {
+  kind: LegalAgreementKind;
+  version: string;
+  locale: string;
+  title: string;
+  markdown: string;
+  sha256: string;
+}
+
+/** What an acceptance quotes: the text that was shown. */
+export type LegalAgreementRef = Pick<LegalAgreement, 'version' | 'locale' | 'sha256'>;
 
 export interface AdminUser {
   userId: string;

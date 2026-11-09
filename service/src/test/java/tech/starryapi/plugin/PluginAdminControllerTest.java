@@ -71,7 +71,7 @@ class PluginAdminControllerTest {
     }
 
     @Test void requestObjectsNeverRenderSecrets() {
-        assertThat(new PluginDtos.Enable("secret", "challenge", "123456", true).toString()).doesNotContain("secret", "123456");
+        assertThat(new PluginDtos.Enable("secret", "challenge", "123456", true, "1.0", "zh-CN", "a".repeat(64)).toString()).doesNotContain("secret", "123456");
         assertThat(new PluginDtos.Configure("secret-config").toString()).doesNotContain("secret-config");
         assertThat(new PluginDtos.Debug("health", "secret-input").toString()).doesNotContain("secret-input");
     }

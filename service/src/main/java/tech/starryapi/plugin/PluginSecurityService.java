@@ -11,6 +11,7 @@ import reactor.core.scheduler.Schedulers;
 import tech.starryapi.admin.AdminPrincipal;
 import tech.starryapi.admin.AdminUserEntity;
 import tech.starryapi.admin.AdminUserRepository;
+import tech.starryapi.admin.LegalAgreements;
 import tech.starryapi.admin.PasswordHasher;
 import tech.starryapi.admin.PluginVerificationMailer;
 import tech.starryapi.common.ApiException;
@@ -23,13 +24,15 @@ public class PluginSecurityService {
     private final PasswordHasher passwords;
     private final PluginVerificationMailer mailer;
     private final PluginStore store;
+    private final LegalAgreements agreements;
 
     public PluginSecurityService(AdminUserRepository users, PasswordHasher passwords,
-                                 PluginVerificationMailer mailer, PluginStore store) {
+                                 PluginVerificationMailer mailer, PluginStore store, LegalAgreements agreements) {
         this.users = users;
         this.passwords = passwords;
         this.mailer = mailer;
         this.store = store;
+        this.agreements = agreements;
     }
 
     public Mono<AdminUserEntity> root(AdminPrincipal principal) {
@@ -83,7 +86,13 @@ public class PluginSecurityService {
 
     public Mono<Void> enable(AdminPrincipal actor, String sessionHash, PluginDtos.Enable request) {
         if (!request.acceptRisk()) return Mono.error(error(HttpStatus.BAD_REQUEST,
-            "PLUGIN_RISK_ACCEPTANCE_REQUIRED", "请先阅读并同意插件免责声明，接受来自第三方的插件"));
+            "PLUGIN_RISK_ACCEPTANCE_REQUIRED", "请先阅读并同意《插件许可与使用协议》，接受来自第三方的插件"));
+        if (!agreements.matches(LegalAgreements.Kind.PLUGIN, request.agreementVersion(), request.agreementLocale(),
+            request.agreementSha256())) {
+            return Mono.error(error(HttpStatus.CONFLICT, "PLUGIN_AGREEMENT_CHANGED",
+                "你阅读的不是当前版本的《插件许可与使用协议》，请重新打开对话框阅读后再同意"));
+        }
+        String agreed = agreements.get(LegalAgreements.Kind.PLUGIN, request.agreementLocale()).reference();
         return root(actor).flatMap(root -> store.locked(state -> {
             Instant now = Instant.now();
             ApiException blocked = blocked(state, now);
@@ -98,7 +107,8 @@ public class PluginSecurityService {
                 .flatMap(valid -> !valid.getT1() || !valid.getT2()
                     ? reject(state, actor, "VERIFICATION_REJECTED", now)
                     : store.mode(true).then(store.audit("", actor.userId(), "DEVELOPER_MODE", "ENABLED",
-                        "root password and email verified; plugin disclaimer accepted: third-party plugins, full-trust code execution"))
+                        "root password and email verified; plugin agreement accepted (" + agreed
+                            + "): third-party plugins, full-trust code execution"))
                         .thenReturn(new Decision(null)));
         })).flatMap(decision -> decision.error() == null ? Mono.empty() : Mono.error(decision.error()));
     }

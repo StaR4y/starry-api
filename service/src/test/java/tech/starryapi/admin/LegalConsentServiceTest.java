@@ -21,13 +21,14 @@ class LegalConsentServiceTest {
     private AdminUserService users;
     private SystemSettingRepository settings;
     private LegalConsentService consent;
+    private final LegalAgreements agreements = new LegalAgreements();
     private final AdminPrincipal principal = new AdminPrincipal("root-1", "admin", "ADMIN", null, false);
 
     @BeforeEach
     void setUp() {
         users = mock(AdminUserService.class);
         settings = mock(SystemSettingRepository.class);
-        consent = new LegalConsentService(users, settings);
+        consent = new LegalConsentService(users, settings, agreements);
         when(settings.getOrCreateSetting(anyString(), anyString()))
             .thenAnswer(invocation -> Mono.just(invocation.<String>getArgument(1)));
     }
@@ -56,25 +57,52 @@ class LegalConsentServiceTest {
     }
 
     @Test
-    void rootsConsentIsStoredOnceWithWhenAndWho() {
+    void rootsConsentIsStoredOnceWithWhenWhoAndWhichText() {
         when(users.permissions(any())).thenReturn(Mono.just(new AdminDtos.AdminPermissions(true)));
         Instant before = Instant.now();
+        var english = agreements.get(LegalAgreements.Kind.DEPLOYMENT, "en-US");
 
-        assertThat(consent.accept(principal).block()).isEqualTo(new AdminDtos.AdminPermissions(true, false));
+        assertThat(consent.accept(principal, shown(english)).block()).isEqualTo(new AdminDtos.AdminPermissions(true, false));
 
         // getOrCreateSetting keeps a value already stored, so the first consent is the one that stays.
         ArgumentCaptor<String> when = ArgumentCaptor.forClass(String.class);
         verify(settings).getOrCreateSetting(eq(LegalConsentService.ACCEPTED_AT), when.capture());
         assertThat(Instant.parse(when.getValue())).isBetween(before, Instant.now());
         verify(settings).getOrCreateSetting(LegalConsentService.ACCEPTED_BY, "root-1");
+        verify(settings).getOrCreateSetting(LegalConsentService.ACCEPTED_AGREEMENT,
+            "deployment " + english.version() + " en-US sha256:" + english.sha256());
+    }
+
+    @Test
+    void aConsentToAnotherTextThanTheOneThisVersionShipsIsRefusedAndNothingIsStored() {
+        when(users.permissions(any())).thenReturn(Mono.just(new AdminDtos.AdminPermissions(true)));
+        var chinese = agreements.get(LegalAgreements.Kind.DEPLOYMENT, "zh-CN");
+        var plugin = agreements.get(LegalAgreements.Kind.PLUGIN, "zh-CN");
+
+        for (var wrong : java.util.List.of(
+            new AdminDtos.LegalConsentRequest("0.9", "zh-CN", chinese.sha256()),
+            new AdminDtos.LegalConsentRequest(chinese.version(), "zh-CN", "0".repeat(64)),
+            new AdminDtos.LegalConsentRequest(chinese.version(), "en-US", chinese.sha256()),
+            // The plugin agreement is not the deployment agreement.
+            new AdminDtos.LegalConsentRequest(plugin.version(), "zh-CN", plugin.sha256()))) {
+            assertThatThrownBy(() -> consent.accept(principal, wrong).block())
+                .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.getCode()).isEqualTo("LEGAL_AGREEMENT_CHANGED"));
+        }
+        assertThatThrownBy(() -> consent.accept(principal, null).block()).isInstanceOf(ApiException.class);
+        verify(settings, never()).getOrCreateSetting(anyString(), anyString());
     }
 
     @Test
     void anyoneButRootIsRefusedAndNothingIsStored() {
         when(users.permissions(any())).thenReturn(Mono.just(new AdminDtos.AdminPermissions(false)));
+        var chinese = agreements.get(LegalAgreements.Kind.DEPLOYMENT, "zh-CN");
 
-        assertThatThrownBy(() -> consent.accept(principal).block())
+        assertThatThrownBy(() -> consent.accept(principal, shown(chinese)).block())
             .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.getCode()).isEqualTo("LEGAL_CONSENT_ROOT_REQUIRED"));
         verify(settings, never()).getOrCreateSetting(anyString(), anyString());
+    }
+
+    private static AdminDtos.LegalConsentRequest shown(LegalAgreements.Agreement agreement) {
+        return new AdminDtos.LegalConsentRequest(agreement.version(), agreement.locale(), agreement.sha256());
     }
 }

@@ -4,6 +4,9 @@ import type {
   AdminPermissions,
   AdminUser,
   ChangePasswordRequest,
+  LegalAgreement,
+  LegalAgreementKind,
+  LegalAgreementRef,
   LoginRequest,
   LoginResponse,
   RegisterRequest,
@@ -34,10 +37,23 @@ export const authApi = {
       http.get<ApiResponse<AdminPermissions>>('/auth/permissions', { timeout: 5_000 }),
     );
   },
-  /** Root agrees, once per deployment, to the licence, the third-party licences and the disclaimer. */
-  acceptLegalConsent() {
+  /** The deployment or plugin agreement in the given language. */
+  legalAgreement(kind: LegalAgreementKind, locale: string) {
+    return unwrap<LegalAgreement>(
+      http.get<ApiResponse<LegalAgreement>>(`/auth/legal-agreements/${kind}`, {
+        params: { locale },
+        timeout: 10_000,
+      }),
+    );
+  },
+  /** Root agrees, once per deployment, to the deployment agreement it was shown (quoting its version and digest). */
+  acceptLegalConsent(agreement: LegalAgreementRef) {
     return unwrap<AdminPermissions>(
-      http.post<ApiResponse<AdminPermissions>>('/auth/legal-consent', null, { timeout: 10_000 }),
+      http.post<ApiResponse<AdminPermissions>>(
+        '/auth/legal-consent',
+        { version: agreement.version, locale: agreement.locale, sha256: agreement.sha256 },
+        { timeout: 10_000 },
+      ),
     );
   },
   register(payload: RegisterRequest) {

@@ -22,7 +22,9 @@
     type PluginLog,
     type PluginAudit,
   } from '@/api/plugins';
-  import { pluginDisclaimer } from '@/utils/pluginDisclaimer';
+  import LegalAgreementView from '@/components/legal/LegalAgreementView.vue';
+  import type { LegalAgreementRef } from '@/types/api';
+  import { ApiError } from '@/utils/http';
 
   const status = ref<PluginStatus>();
   const compact = ref(window.innerWidth < 768);
@@ -151,6 +153,16 @@
     }
   }
 
+  /** 开启前要读完并同意的《插件许可与使用协议》：读到的那一版（版本、语言、SHA-256）随开启请求回传 */
+  const agreement = ref<LegalAgreementRef | null>(null);
+  const agreementRead = ref(false);
+  const agreementView = ref<InstanceType<typeof LegalAgreementView> | null>(null);
+
+  function onAgreementLoaded(value: LegalAgreementRef | null) {
+    agreement.value = value;
+    form.acceptRisk = false;
+  }
+
   function clearVerification() {
     form.password = '';
     form.code = '';
@@ -217,17 +229,26 @@
   }
 
   async function enable() {
-    if (!form.challengeId || !/^\d{6}$/.test(form.code) || !form.acceptRisk) return;
+    if (!form.challengeId || !/^\d{6}$/.test(form.code) || !form.acceptRisk || !agreement.value) return;
     busy.value = true;
     verificationError.value = '';
     try {
-      await pluginsApi.enable({ ...form });
+      await pluginsApi.enable({
+        ...form,
+        agreementVersion: agreement.value.version,
+        agreementLocale: agreement.value.locale,
+        agreementSha256: agreement.value.sha256,
+      });
       enableDialog.value = false;
       clearVerification();
       await load();
       ElMessage.success(t('开发者模式已开启'));
     } catch (error) {
       verificationError.value = message(error);
+      // 协议在这期间更新了：重新读取，要求重新读完再同意
+      if (error instanceof ApiError && error.code === 'PLUGIN_AGREEMENT_CHANGED') {
+        void agreementView.value?.reload();
+      }
     } finally {
       busy.value = false;
     }
@@ -705,19 +726,24 @@
       v-model="enableDialog"
       append-to-body
       :title="t('开启开发者模式')"
-      width="min(560px, 94vw)"
+      width="min(680px, 94vw)"
       class="plugin-dialog"
       :close-on-click-modal="false"
       :close-on-press-escape="!busy && !sending"
       :show-close="!busy && !sending"
       @closed="clearVerification"
     >
-      <section class="plugin-disclaimer" data-test="plugin-disclaimer" :aria-label="t('插件免责声明')">
-        <h4>{{ t('插件免责声明') }}</h4>
-        <template v-for="clause in pluginDisclaimer()" :key="clause.title">
-          <h5>{{ clause.title }}</h5>
-          <p>{{ clause.body }}</p>
-        </template>
+      <section class="plugin-agreement" data-test="plugin-agreement" :aria-label="t('插件许可与使用协议')">
+        <p class="plugin-agreement__intro">
+          {{ t('开启前请完整阅读《插件许可与使用协议》。加粗的条款约定由你承担安装和运行插件的全部法律责任。') }}
+        </p>
+        <LegalAgreementView
+          v-if="enableDialog"
+          ref="agreementView"
+          kind="plugin"
+          @loaded="onAgreementLoaded"
+          @read="agreementRead = $event"
+        />
       </section>
       <el-form label-position="top" class="verify-form" @submit.prevent="enable">
         <el-form-item :label="t('初始管理员 root 的当前密码')">
@@ -753,9 +779,16 @@
         <p v-if="expiry && now >= expiry" class="error-text">
           {{ t('验证码已过期，请重新发送。') }}
         </p>
-        <el-checkbox v-model="form.acceptRisk" :disabled="busy" data-test="plugin-disclaimer-accept">
-          {{ t('我已阅读并同意以上插件免责声明，接受安装和运行来自第三方的插件，并自行承担由此产生的风险') }}
+        <el-checkbox
+          v-model="form.acceptRisk"
+          :disabled="busy || !agreement || !agreementRead"
+          data-test="plugin-agreement-accept"
+        >
+          {{ t('我已完整阅读并同意《插件许可与使用协议》，接受安装和运行来自第三方的插件，并自行承担由此产生的全部法律责任') }}
         </el-checkbox>
+        <p v-if="agreement && !agreementRead" class="plugin-agreement__hint">
+          {{ t('请把协议读到最后，再勾选同意。') }}
+        </p>
         <el-alert
           v-if="verificationError"
           :title="verificationError"
@@ -774,6 +807,7 @@
           :loading="busy"
           :disabled="
             !form.acceptRisk ||
+              !agreement ||
               !form.challengeId ||
               !/^\d{6}$/.test(form.code) ||
               now >= expiry ||
@@ -1021,26 +1055,19 @@
   .more-audit {
     margin-top: 16px;
   }
-  .plugin-disclaimer {
-    max-height: 260px;
-    overflow-y: auto;
-    padding: 12px 14px;
-    border: 1px solid var(--el-color-warning-light-5);
-    border-radius: 6px;
-    background: var(--el-color-warning-light-9);
-    line-height: 1.6;
-    h4 {
-      margin: 0 0 8px;
-      font-size: 14px;
-    }
-    h5 {
-      margin: 10px 0 2px;
-      font-size: 13px;
-    }
-    p {
+  .plugin-agreement {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    &__intro {
       margin: 0;
       font-size: 13px;
-      overflow-wrap: anywhere;
+      line-height: 1.6;
+    }
+    &__hint {
+      margin: -6px 0 12px 24px;
+      font-size: 12px;
+      color: var(--kp-text-muted);
     }
   }
   .verify-form {

@@ -22,9 +22,17 @@ public final class PluginDtos {
         @Override public String toString() { return "SendCode[REDACTED]"; }
     }
     public record Challenge(String id, String email, Instant expiresAt, int resendAfterSeconds) {}
+    /**
+     * Turning on developer mode: Root's password and the emailed code, and the Plugin License and Use Agreement accepted
+     * ({@code acceptRisk}), quoting the version, language and SHA-256 of the text that was shown (GET
+     * /auth/legal-agreements/plugin).
+     */
     public record Enable(@NotBlank @Size(max = 256) String password,
                          @NotBlank @Size(max = 64) String challengeId,
-                         @NotBlank @Pattern(regexp = "[0-9]{6}") String code, boolean acceptRisk) {
+                         @NotBlank @Pattern(regexp = "[0-9]{6}") String code, boolean acceptRisk,
+                         @Size(max = 16) String agreementVersion,
+                         @Size(max = 16) String agreementLocale,
+                         @Pattern(regexp = "[0-9a-fA-F]{64}") String agreementSha256) {
         @Override public String toString() { return "Enable[REDACTED]"; }
     }
     public record Configure(@NotBlank @Size(max = 65536) String json) {

@@ -21,7 +21,7 @@ Starry API 的运行时配置主要来自**环境变量**，由 `service/src/mai
 | `STARRY_ADMIN_SESSION_TTL` | `12h` | 管理员会话有效期 |
 | `STARRY_RATE_LIMIT_PER_MINUTE` | `120` | 每个 API Key 每分钟请求上限，`0` 表示不限制 |
 | `STARRY_WEBUI_URL` | 空 | 控制台的**公开地址**，如 `https://你的域名/#/login`。启动日志会显示它。**注册验证邮件和 SMTP 验证邮件里的链接也用它生成**；不设置时这些链接会退回到请求里的 `Host` 头，而这个头可以被伪造。鲸鱼助手引用使用文档时，也用它的协议、主机和端口替换文档里的 `{{site_url}}` 和 `{{api_base_url}}`。**不设置时助手不会替换，也不读 `Host` 头**，只请用户换成自己浏览器里看到的地址 |
-| `STARRY_SOURCE_URL` | `https://github.com/StaR4y/starry-api` | 新部署的 Root 确认「许可条款与免责声明」时看到的源码地址（AGPL-3.0 第 13 条）。**运行修改过的代码时必须改成你自己的源码地址**，见[源代码与许可证](#源代码与许可证) |
+| `STARRY_SOURCE_URL` | `https://github.com/StaR4y/starry-api` | 新部署的 Root 确认「许可条款与部署协议」时看到的源码地址（AGPL-3.0 第 13 条）。**运行修改过的代码时必须改成你自己的源码地址**，见[源代码与许可证](#源代码与许可证) |
 | `JAVA_OPTS` | `-Xms64m -Xmx768m -XX:MaxDirectMemorySize=256m -XX:+ExitOnOutOfMemoryError -XX:G1PeriodicGCInterval=300000 -XX:-G1PeriodicGCInvokesConcurrent -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30`（Compose / 安装脚本） | JVM 参数，见下 |
 | `SERVICE_MEM_LIMIT` | `2g` | Compose 里服务容器的内存上限 |
 
@@ -158,7 +158,7 @@ R2DBC 和 Flyway 的 URL 都把 `starry_api` 设成当前 / 默认 schema。
 
 ## 源代码与许可证
 
-Starry API 以 **AGPL-3.0-only** 发布，全文和第三方说明见仓库根目录的 [LICENSE](../LICENSE) 与 [NOTICE](../NOTICE)。AGPL 第 13 条规定：如果你**修改了**代码，又让别人通过网络使用你运行的那个版本，就要向这些用户提供该版本的源代码。控制台不在页面上放源码链接。只有**新部署**（首次启动时在空数据库里创建 Root）会在 Root 进入控制台时显示「许可条款与免责声明」，列出软件许可、源代码地址、第三方组件和免责声明；Root 点「同意并继续」后不再出现，点「不同意并退出」则退出登录。创建 Root 时服务端写入系统设置 `legal_consent_required`，同意的时间和账号记在 `legal_consent_accepted_at`、`legal_consent_accepted_by` 里。这个版本之前已经初始化过的部署不会出现这个对话框。**所以运行修改过的版本时，要自己向用户提供源码**，比如在你的站点公告或使用文档里写明源码地址。对话框里的地址由下面这个变量决定：
+Starry API 以 **AGPL-3.0-only** 发布，全文和第三方说明见仓库根目录的 [LICENSE](../LICENSE) 与 [NOTICE](../NOTICE)。AGPL 第 13 条规定：如果你**修改了**代码，又让别人通过网络使用你运行的那个版本，就要向这些用户提供该版本的源代码。控制台不在页面上放源码链接。只有**新部署**（首次启动时在空数据库里创建 Root）会在 Root 进入控制台时显示「许可条款与部署协议」，列出软件许可、源代码地址和第三方组件，下面是[《部署与运营协议》](legal/DEPLOYMENT_AGREEMENT.md)全文；Root 读到最后、勾选并点「同意并继续」后不再出现，点「不同意并退出」则退出登录。创建 Root 时服务端写入系统设置 `legal_consent_required`，同意的时间、账号和协议版本（含语言和文本的 SHA-256）记在 `legal_consent_accepted_at`、`legal_consent_accepted_by`、`legal_consent_accepted_agreement` 里。这个版本之前已经初始化过的部署不会出现这个对话框。**所以运行修改过的版本时，要自己向用户提供源码**，比如在你的站点公告或使用文档里写明源码地址。对话框里的地址由下面这个变量决定：
 
 | 变量 | 默认值 | 用途 |
 | --- | --- | --- |
@@ -261,6 +261,8 @@ OpenAI、Codex、Anthropic、DeepSeek 的凭据作为上游账号记录**保存�
 | `STARRY_QUOTA_RESET` | `1h` | 上游报告额度耗尽、而账号没有明确重置时间时，分配的默认总额度重置时长 |
 | `STARRY_PROBABILISTIC_RETRY` | `0.1` | 提前探测一个冷却中账号的概率 |
 | `STARRY_MAX_REQUEST_BODY_BYTES` | `10485760` | 单个入站请求体最大字节数（10 MiB）。JSON 请求体另外最多嵌套 500 层（Jackson 3 的上限），更深的返回 `400` |
+| `STARRY_PROXY_PROMPTINJECTION_ENABLED` | `true` | 是否允许插件注册的提示词注入来源在请求派发前追加 system 段落。置为 `false` 后所有 provider 被忽略，请求原样转发，不需要卸载插件 |
+| `STARRY_PROXY_PROMPTINJECTION_MAXBYTES` | `65536` | 单次请求注入文本的字节上限；超出的段落被跳过并记一条 WARN，不会截断成半句话 |
 | `STARRY_PROXY_MAX_INFLIGHT_BODY_BYTES` | 自动（最大堆的 1/4） | **同时在处理的**代理请求体字节数总上限。一个请求会被缓冲、解析成 JSON 树并保留到上游返回，慢模型可能是几分钟，所以并发 × 请求体大小会直接吃堆。超过上限的新请求立刻得到 `503 PROXY_OVERLOADED` 和 `Retry-After: 1`（SDK 会自动重试），而不是把整个服务拖到内存溢出。单个比整个上限还大的请求在没有其他请求时仍会放行 |
 | `STARRY_RESPONSES_STATE_MAX_TOTAL_BYTES` | `67108864`（64 MiB） | `/v1/responses` 为支持 `previous_response_id` 而保存的对话历史，**压缩后**占用的总字节上限，超出按最旧优先淘汰 |
 | `STARRY_RESPONSES_STATE_MAX_ENTRY_BYTES` | `8388608`（8 MiB） | 单条历史压缩后的上限，更大的不保存 |

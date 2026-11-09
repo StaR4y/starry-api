@@ -18,6 +18,8 @@
 >
 > Starry API is an independent open-source project. It is not affiliated with, endorsed by or sponsored by Anthropic, OpenAI, Google, Amazon Web Services, DeepSeek or any other provider. Claude, Claude Code, ChatGPT, Codex, OpenAI, Gemini, Kiro, Amazon Q, CodeWhisperer, DeepSeek and related names and logos belong to their owners and are used only to identify services this software can connect to. You are responsible for complying with the terms of every provider and account you connect, including rules on account sharing, resale, automated access and supported regions. Some configurations this software makes possible may be prohibited by those terms. The software is provided as is, and providers may suspend accounts used with it.
 >
+> 部署和运营本软件的法律责任由部署者自行承担，见[《部署与运营协议》](legal/DEPLOYMENT_AGREEMENT.md)（[English](legal/DEPLOYMENT_AGREEMENT.en.md)）和[《插件许可与使用协议》](legal/PLUGIN_AGREEMENT.md)（[English](legal/PLUGIN_AGREEMENT.en.md)）。
+>
 > 许可证：AGPL-3.0-only，见仓库根目录的 [LICENSE](../LICENSE) 与 [NOTICE](../NOTICE)。
 
 ---
