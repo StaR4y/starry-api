@@ -86,6 +86,7 @@ public final class OpenAiModelCatalog {
 
     private static String family(String id) {
         return switch (localModelId(id)) {
+            case String model when model.contains("codex") -> "Codex";
             case String model when model.startsWith("gpt-6") -> "GPT-6";
             case String model when model.startsWith("gpt-5") -> "GPT-5";
             case String model when model.startsWith("gpt-4") || model.startsWith("chatgpt-4") -> "GPT-4";

@@ -61,7 +61,7 @@
 - 被测端点全部无失败地完成；
 - R2DBC 连接池默认的 4 初始 / 20 最大连接，在这次测试中不是内存压力来源。
 
-保持 G1 和当前的 R2DBC 连接池配置，直到生产指标显示出具体的瓶颈。**不要**用定时 Full GC 或调用 `System.gc()` 当作内存管理策略。
+保持 G1 和当前的 R2DBC 连接池配置，直到生产指标显示出具体的瓶颈。除了下面的空闲回收，**不要**再用定时 Full GC 或调用 `System.gc()` 管理内存。
 
 ## 生产建议：内存边界
 
@@ -70,7 +70,7 @@
 现在 Compose 文件默认就带这套配置：
 
 ```bash
-JAVA_OPTS="-Xms64m -Xmx768m -XX:MaxDirectMemorySize=256m -XX:+ExitOnOutOfMemoryError -XX:G1PeriodicGCInterval=300000 -XX:-G1PeriodicGCInvokesConcurrent -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30"
+JAVA_OPTS="-Xms64m -Xmx768m -XX:MaxDirectMemorySize=256m -XX:+ExitOnOutOfMemoryError -XX:+UseG1GC -XX:G1PeriodicGCInterval=30000 -XX:-G1PeriodicGCInvokesConcurrent -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30"
 ```
 
 - 服务容器同时有 `mem_limit: 2g`（`SERVICE_MEM_LIMIT` 可改）和 `/health` 健康检查，并设了 `MALLOC_ARENA_MAX=2`。
@@ -80,10 +80,20 @@ JAVA_OPTS="-Xms64m -Xmx768m -XX:MaxDirectMemorySize=256m -XX:+ExitOnOutOfMemoryE
   | --- | ---: | ---: | ---: |
   | `-Xms256m`，无周期回收（旧默认） | 527 MiB | 650 MiB | 649 MiB |
   | `-Xms64m` + 并发式周期回收 | 453 MiB | 647 MiB | 550 MiB |
-  | `-Xms64m` + **完整**周期回收（现默认） | 478 MiB | 609 MiB | **418 MiB** |
+  | `-Xms64m` + **完整**周期回收（默认的做法） | 478 MiB | 609 MiB | **418 MiB** |
   | Serial GC | 390 MiB | 1098 MiB | 1074 MiB |
 
-  吞吐没有可见差别（200 KiB 场景四组都是约 289 次/秒）。测试时把周期设成 60 秒以便观察，默认值是 5 分钟。周期回收只在这段时间内**完全没有发生过 GC** 时才触发，也就是服务空闲的时候，代价是空闲时偶尔一次几十毫秒的停顿。Serial GC 启动最省，但堆涨上去后不会回落，不建议。
+  吞吐没有可见差别（200 KiB 场景四组都是约 289 次/秒）。这次测试的周期是 60 秒，现在的默认值是 30 秒。周期回收只在这段时间内**完全没有发生过 GC** 时才触发，代价是流量小或空闲时偶尔一次几十毫秒的停顿。
+- **不要去掉 `-XX:+UseG1GC`，也不要调大周期**。只有 1 核，或可用内存不到约 1.8 GB 时，JVM 会自己选 Serial GC，堆涨上去后不会回落。小流量时每一两分钟仍会有一次 GC，周期设成 5 分钟就一直等不到。2026-12-23 用安装脚本部署在 2 GB 服务器上实测（高峰 120 个请求在途，之后约 3 秒一个请求；模拟上游，ARM 虚拟机），服务容器 / 整机占用，单位 MB：
+
+  | 服务器 | 时刻 | 旧默认（不写回收器，周期 5 分钟） | 现默认，加[小服务器的数据库设置](DEPLOYMENT.md#数据库) |
+  | --- | --- | ---: | ---: |
+  | 2 核 | 高峰 | 657 / 1,430 | 634 / 1,169 |
+  | 2 核 | 高峰之后 | 597 / 1,369 | **336 / 888** |
+  | 1 核 | 高峰 | 1,038 / 1,756 | 612 / 1,152 |
+  | 1 核 | 高峰之后 | 745 / 1,483 | **327 / 848** |
+
+  高峰吞吐没有下降。连续满负荷 12 分钟、34,324 个请求之后，存活堆从 41 MB 变成 43 MB，没有泄漏。
 - **`-XX:+ExitOnOutOfMemoryError` 不能省**。实测中，堆被撑满后进程会继续运行但不再响应，`/health` 一直超时，几分钟都不会恢复；Docker 只在进程**退出**时才按 `restart: unless-stopped` 重启，所以没有这个参数就没有自动恢复。
 - 并发更高或有很大的上下文时，把 `SERVICE_MEM_LIMIT` 调到 `3g`，并把 `-Xmx` 调到 1–1.5 GiB。
 - 没做过针对你工作负载的测试，**不要部署在 1 GiB 以下**。

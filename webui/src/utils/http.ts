@@ -1,4 +1,5 @@
 import { t } from '@/i18n';
+import { serverText } from '@/i18n/serverText';
 /**
  * 全局 HTTP 客户端。
  *
@@ -12,6 +13,13 @@ import { t } from '@/i18n';
 import axios, { type AxiosInstance, type InternalAxiosRequestConfig, AxiosError } from 'axios';
 import { ElMessage } from 'element-plus';
 import type { ApiResponse } from '@/types/api';
+
+declare module 'axios' {
+  interface AxiosRequestConfig {
+    /** 为 true 时失败的请求不弹全局错误提示，由调用方自己处理（比如只是探测某个功能在不在） */
+    silent?: boolean;
+  }
+}
 
 const TOKEN_STORAGE_KEY = 'kp.adminToken';
 
@@ -123,7 +131,7 @@ http.interceptors.response.use(
     const apiError = await errorPayload(err.response?.data);
     const code = apiError?.code ?? 'NETWORK_ERROR';
     const url = err.config?.url ?? '';
-    const message = t(
+    const message = serverText(
       payloadTooLargeMessage(status, code, url, apiError?.message) ??
         apiError?.message ??
         err.message ??
@@ -149,6 +157,7 @@ http.interceptors.response.use(
     }
 
     const silent =
+      err.config?.silent === true ||
       SILENT_PATHS.some((p) => url.endsWith(p)) ||
       url.includes('/system/model-ranking/') ||
       url.includes('/admin/accounts/chatgpt-oauth') ||
@@ -179,7 +188,10 @@ export async function unwrap<T>(promise: Promise<{ data: ApiResponse<T> }>): Pro
     if (data.error?.code === MAINTENANCE_ERROR_CODE) {
       redirectToMaintenance();
     }
-    throw new ApiError(data.error?.code ?? 'UNKNOWN', t(data.error?.message ?? '请求失败'));
+    throw new ApiError(
+      data.error?.code ?? 'UNKNOWN',
+      serverText(data.error?.message ?? '请求失败'),
+    );
   }
   return data.data;
 }

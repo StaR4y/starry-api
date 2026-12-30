@@ -231,7 +231,8 @@ public class XpMappingVerifier {
     }
 
     private static void requireRelay(ProxyAccountEntity account) {
-        if (!AccountPlatforms.isOpenAiCompatibleApiKey(account)) {
+        // The accounts a plugin serves are not asked by the gateway: no relay probe or model listing is sent to a plugin.
+        if (!AccountPlatforms.isGenericOpenAiCompatibleApiKey(account)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, SourceTierValidator.MEMBER_INVALID,
                 "Account " + account.getAccountId() + " is not an OpenAI-compatible API key, which is all a relay can be");
         }

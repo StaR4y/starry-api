@@ -72,7 +72,7 @@ final class PluginResourceScope implements AutoCloseable {
                 closing++;
             }
             try { resource.close(); }
-            catch (Exception | LinkageError | AssertionError failure) {
+            catch (Throwable failure) {
                 synchronized (PluginResourceScope.this) { failures++; }
                 logs.failure(plugin, "RESOURCE_CLOSE_FAILED", failure);
             } finally {

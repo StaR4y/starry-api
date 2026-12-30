@@ -8,8 +8,10 @@
   import type { CompatibleVendorOption } from '../../utils';
   import AccountTypeLogo from './AccountTypeLogo.vue';
   import FormSection from './FormSection.vue';
+  import { useWorkBuddyPanelOptional } from '@/components/workbuddy/useWorkBuddy';
   import {
     CREATE_ACCOUNT_TYPES,
+    WORKBUDDY_ACCOUNT_TYPE,
     accountTypeCaption,
     accountTypeLabel,
     accountTypeNotice,
@@ -28,6 +30,14 @@
 
   const { mode, accountType, form } = useAccountFormContext();
 
+  // WorkBuddy 是插件提供的类型：插件在运行（页面读到了它的状态）时才出现在选择器里
+  const workbuddy = useWorkBuddyPanelOptional();
+  const createTypes = computed<AccountTypeKey[]>(() =>
+    workbuddy?.phase.value === 'ready'
+      ? [...CREATE_ACCOUNT_TYPES, WORKBUDDY_ACCOUNT_TYPE]
+      : CREATE_ACCOUNT_TYPES,
+  );
+
   const notice = computed(() => accountTypeNotice(accountType.value));
   const otherName = computed(() => form.provider || null);
   const vendorIcon = computed(() => props.vendor?.icon ?? null);
@@ -41,7 +51,7 @@
   >
     <div v-if="mode === 'create'" class="type-grid" role="group" :aria-label="t('账号类型')">
       <button
-        v-for="item in CREATE_ACCOUNT_TYPES"
+        v-for="item in createTypes"
         :key="item"
         type="button"
         class="type-card"

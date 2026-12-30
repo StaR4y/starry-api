@@ -30,7 +30,11 @@
 </script>
 
 <template>
-  <el-dialog v-model="visibleValue" :title="t('批量账号测试结果')" width="1080px">
+  <el-dialog
+    v-model="visibleValue"
+    :title="t('批量账号测试结果')"
+    width="min(1080px, calc(100vw - 32px))"
+  >
     <div v-if="result" class="batch-test-result">
       <div class="batch-test-result__summary glass-panel">
         <div class="batch-test-result__metric">

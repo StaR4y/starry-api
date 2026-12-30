@@ -402,6 +402,72 @@ class ApiKeyServiceTest {
     }
 
     @Test
+    void rejectsBlankEntriesInAllowedModelsAndDetectsConcurrentProviderChange() {
+        ApiKeyRepository repository = mock(ApiKeyRepository.class);
+        ApiKeyService service = service(repository);
+
+        assertThatThrownBy(() -> service.create(
+            USER,
+            new ApiKeyDtos.CreateApiKeyRequest("blank-item", null, "OpenAI", "BALANCE", "auto", java.util.List.of("gpt-5.4", "  "))
+        ).block()).isInstanceOfSatisfying(ApiException.class, error -> {
+            assertThat(error.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+            assertThat(error.getCode()).isEqualTo("API_KEY_ALLOWED_MODELS_INVALID");
+        });
+
+        ApiKeyUpdateHarness concurrent = apiKeyUpdateService(Mono.empty());
+        ApiKeyEntity existing = keyEntity("OpenAI", "auto");
+        when(concurrent.repository().findByKeyIdAndUserId("key-1", "user-1")).thenReturn(Mono.just(existing));
+
+        assertThatThrownBy(() -> concurrent.service().update(
+            USER,
+            "key-1",
+            new ApiKeyDtos.UpdateApiKeyRequest(null, null, null, null, null, null, null, java.util.List.of("gpt-5.4"))
+        ).block()).isInstanceOfSatisfying(ApiException.class, error -> {
+            assertThat(error.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+            assertThat(error.getCode()).isEqualTo("API_KEY_CONCURRENT_MODIFICATION");
+        });
+        verify(concurrent.spec()).bind("checkExpectedProvider", true);
+        verify(concurrent.spec()).bind("expectedProvider", "OpenAI");
+    }
+
+    @Test
+    void modelListingAuthenticationAcceptsCaseInsensitiveBearerAndRejectsEmptyBearer() {
+        ApiKeyEntity entity = keyEntity("Anthropic", "auto");
+        ApiKeyRepository repository = mock(ApiKeyRepository.class);
+        when(repository.findByKeyHash(Hashing.sha256("sk-key"))).thenReturn(Mono.just(entity));
+        R2dbcEntityTemplate template = mock(R2dbcEntityTemplate.class);
+        DatabaseClient databaseClient = mock(DatabaseClient.class);
+        DatabaseClient.GenericExecuteSpec spec = mock(DatabaseClient.GenericExecuteSpec.class);
+        when(template.getDatabaseClient()).thenReturn(databaseClient);
+        when(databaseClient.sql(anyString())).thenReturn(spec);
+        when(spec.bind(anyString(), any())).thenReturn(spec);
+        when(spec.bindNull(anyString(), any())).thenReturn(spec);
+        when(spec.map(org.mockito.ArgumentMatchers.<BiFunction<Row, RowMetadata, Object>>any())).thenAnswer(invocation -> {
+            BiFunction<Row, RowMetadata, Object> mapper = invocation.getArgument(0);
+            Row row = mock(Row.class);
+            when(row.get("role", String.class)).thenReturn("USER");
+            when(row.get("balance", BigDecimal.class)).thenReturn(BigDecimal.TEN);
+            when(row.get("enabled", Boolean.class)).thenReturn(true);
+            when(row.get("has_active_subscription", Boolean.class)).thenReturn(false);
+            Object owner = mapper.apply(row, mock(RowMetadata.class));
+            @SuppressWarnings("unchecked")
+            RowsFetchSpec<Object> fetch = mock(RowsFetchSpec.class);
+            when(fetch.one()).thenReturn(Mono.just(owner));
+            return fetch;
+        });
+        ApiKeyService service = new ApiKeyService(repository, template, new ProxyProperties(), new DefaultModelCatalogProvider());
+
+        ApiKeyPrincipal principal = service.authenticateForModelListing(MockServerWebExchange.from(
+            MockServerHttpRequest.get("/v1/models").header("Authorization", "bearer sk-key"))).block();
+        assertThat(principal).isNotNull();
+        assertThat(principal.modelProvider()).isEqualTo("Anthropic");
+
+        assertThatThrownBy(() -> service.authenticateForModelListing(MockServerWebExchange.from(
+            MockServerHttpRequest.get("/v1/models").header("Authorization", "Bearer   "))).block())
+            .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.getStatus()).isEqualTo(HttpStatus.UNAUTHORIZED));
+    }
+
+    @Test
     void balancePrecheckRejectsZeroBalanceWithoutSubscription() {
         ApiKeyService service = service(mock(ApiKeyRepository.class));
         ApiKeyPrincipal principal = new ApiKeyPrincipal(

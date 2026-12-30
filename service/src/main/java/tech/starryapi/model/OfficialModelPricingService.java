@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
@@ -59,6 +60,8 @@ public class OfficialModelPricingService {
 
     private static final Logger log = LoggerFactory.getLogger(OfficialModelPricingService.class);
     private static final int MAX_MODEL_ID_LENGTH = 512;
+    private static final Duration DOWNLOAD_TIMEOUT = Duration.ofSeconds(12);
+    private static volatile BundledSnapshot bundledSnapshot;
 
     private final WebClient webClient;
     private final ObjectMapper objectMapper;
@@ -67,10 +70,11 @@ public class OfficialModelPricingService {
     private final DefaultModelCatalogProvider catalogProvider;
     private final Path cacheDirectory;
     private final AtomicBoolean refreshInProgress = new AtomicBoolean();
+    private final AtomicBoolean settingsLoaded = new AtomicBoolean();
     private final AtomicReference<SourceSettings> settings;
     private volatile Map<String, OfficialModelPrice> catalog;
     private volatile OfficialPriceResolver resolver;
-    private volatile JsonNode catalogJson;
+    private volatile List<ModelDtos.ModelSpec> syncedSpecs = List.of();
     private volatile Instant refreshedAt;
     private volatile String lastError;
 
@@ -100,6 +104,10 @@ public class OfficialModelPricingService {
             : Path.of(properties.getCacheDir()).toAbsolutePath().normalize();
         this.settings = new AtomicReference<>(SourceSettings.from(properties));
         loadInitialCatalog();
+        if (repository == null) {
+            settingsLoaded.set(true);
+            applySyncedCatalog();
+        }
     }
 
     public Optional<OfficialModelPrice> find(String model) {
@@ -162,13 +170,15 @@ public class OfficialModelPricingService {
         initialDelayString = "${starry.model-pricing.refresh-interval:PT10M}"
     )
     public void scheduledRefresh() {
-        if (!settings.get().remoteRefreshEnabled()) {
-            return;
-        }
-        refreshQuietly().subscribe(
-            null,
-            error -> log.warn("Failed to refresh official model prices; keeping cached catalog", error)
-        );
+        Mono<Void> ensureSettings = settingsLoaded.get()
+            ? Mono.empty()
+            : loadPersistedSettings().doOnSuccess(ignored -> applySyncedCatalog());
+        ensureSettings
+            .then(Mono.defer(() -> settings.get().remoteRefreshEnabled() ? refreshQuietly() : Mono.empty()))
+            .subscribe(
+                null,
+                error -> log.warn("Failed to refresh official model prices; keeping cached catalog", error)
+            );
     }
 
     public Mono<Void> refresh() {
@@ -215,24 +225,28 @@ public class OfficialModelPricingService {
         if (!force && !acquiredHere) {
             return Mono.empty();
         }
-        Mono<String> checksum = webClient.get()
-            .uri(current.checksumUrl())
-            .accept(MediaType.TEXT_PLAIN)
-            .retrieve()
-            .bodyToMono(String.class);
-        Mono<byte[]> content = webClient.get()
-            .uri(current.sourceUrl())
-            .accept(MediaType.APPLICATION_JSON)
-            .retrieve()
-            .bodyToMono(byte[].class);
-        return Mono.zip(checksum, content)
-            .map(result -> verifiedCatalog(result.getT1(), result.getT2()))
+        Mono<ParsedCatalog> primary = fetchAndVerify(current.sourceUrl(), current.checksumUrl());
+        Mono<ParsedCatalog> pipeline = canUseFallback(current)
+            ? primary.onErrorResume(primaryError -> {
+                String fallbackSource = properties.getFallbackSourceUrl().trim();
+                String fallbackChecksum = properties.getFallbackChecksumUrl().trim();
+                log.warn("Primary official model price source {} failed ({}); trying fallback {}",
+                    current.sourceUrl(), primaryError.getMessage(), fallbackSource);
+                return fetchAndVerify(fallbackSource, fallbackChecksum)
+                    .onErrorMap(fallbackError -> new IllegalStateException(
+                        "Primary source failed (" + primaryError.getMessage()
+                            + "); fallback failed (" + fallbackError.getMessage() + ")",
+                        fallbackError
+                    ));
+            })
+            : primary;
+        return pipeline
             .doOnNext(parsed -> {
-                replaceCatalog(parsed.prices(), parsed.json());
+                replaceCatalog(parsed.prices(), parsed.syncedSpecs());
                 refreshedAt = Instant.now();
                 lastError = null;
                 persistCache(parsed.raw(), sha256(parsed.raw()));
-                log.info("Loaded {} official model prices from {}", parsed.prices().size(), current.sourceUrl());
+                log.info("Loaded {} official model prices from {}", parsed.prices().size(), parsed.effectiveSourceUrl());
                 applySyncedCatalog();
             })
             .then()
@@ -244,19 +258,66 @@ public class OfficialModelPricingService {
             });
     }
 
+    private Mono<ParsedCatalog> fetchAndVerify(String sourceUrl, String checksumUrl) {
+        String trimmedSourceUrl = sourceUrl == null ? "" : sourceUrl.trim();
+        String trimmedChecksumUrl = checksumUrl == null ? "" : checksumUrl.trim();
+        Mono<String> checksum = webClient.get()
+            .uri(trimmedChecksumUrl)
+            .accept(MediaType.TEXT_PLAIN)
+            .retrieve()
+            .bodyToMono(String.class)
+            .timeout(DOWNLOAD_TIMEOUT)
+            .switchIfEmpty(Mono.error(new IllegalStateException("Empty response from official model price checksum source")));
+        Mono<byte[]> content = webClient.get()
+            .uri(trimmedSourceUrl)
+            .accept(MediaType.APPLICATION_JSON)
+            .retrieve()
+            .bodyToMono(byte[].class)
+            .timeout(DOWNLOAD_TIMEOUT)
+            .switchIfEmpty(Mono.error(new IllegalStateException("Empty response from official model price source")));
+        return Mono.zip(checksum, content)
+            .map(result -> verifiedCatalog(result.getT1(), result.getT2(), trimmedSourceUrl));
+    }
+
+    private boolean canUseFallback(SourceSettings current) {
+        String fallbackSource = properties.getFallbackSourceUrl();
+        String fallbackChecksum = properties.getFallbackChecksumUrl();
+        if (fallbackSource == null || fallbackSource.isBlank()
+            || fallbackChecksum == null || fallbackChecksum.isBlank()) {
+            return false;
+        }
+        String trimmedFallbackSource = fallbackSource.trim();
+        String trimmedFallbackChecksum = fallbackChecksum.trim();
+        if (trimmedFallbackSource.equals(current.sourceUrl())) {
+            return false;
+        }
+        // Use the built-in mirror only when both default upstream URLs are active; custom URLs use fallback only when
+        // both fallback source and checksum URLs were explicitly customized.
+        boolean usingDefaultUpstream = OfficialModelPricingProperties.DEFAULT_SOURCE_URL.equals(current.sourceUrl())
+            && OfficialModelPricingProperties.DEFAULT_CHECKSUM_URL.equals(current.checksumUrl());
+        boolean usingCustomFallback = !OfficialModelPricingProperties.DEFAULT_FALLBACK_SOURCE_URL.equals(trimmedFallbackSource)
+            && !OfficialModelPricingProperties.DEFAULT_FALLBACK_CHECKSUM_URL.equals(trimmedFallbackChecksum);
+        return usingDefaultUpstream || usingCustomFallback;
+    }
+
     public Mono<Void> loadPersistedSettings() {
         if (repository == null) {
+            settingsLoaded.set(true);
             return Mono.empty();
         }
         return repository.findAllById(SETTING_KEYS)
             .collectMap(SystemSettingEntity::getSettingKey, SystemSettingEntity::getSettingValue)
-            .doOnNext(stored -> settings.set(SourceSettings.from(properties, stored)))
+            .doOnNext(stored -> {
+                settings.set(SourceSettings.from(properties, stored));
+                settingsLoaded.set(true);
+            })
             .then();
     }
 
     private Mono<Void> persistSettings(SourceSettings next) {
         settings.set(next);
         if (repository == null) {
+            settingsLoaded.set(true);
             return Mono.empty();
         }
         return repository.upsertSettings(
@@ -267,14 +328,14 @@ public class OfficialModelPricingService {
                 next.sourceUrl(),
                 next.checksumUrl()
             }
-        ).then();
+        ).doOnSuccess(ignored -> settingsLoaded.set(true)).then();
     }
 
     Map<String, OfficialModelPrice> parseCatalog(byte[] content) {
-        return parseCatalogDocument(content).prices();
+        return parseCatalogDocument(content, "inline").prices();
     }
 
-    private ParsedCatalog parseCatalogDocument(byte[] content) {
+    private ParsedCatalog parseCatalogDocument(byte[] content, String effectiveSourceUrl) {
         if (content == null || content.length == 0) {
             throw new IllegalArgumentException("Official model price catalog is empty");
         }
@@ -312,7 +373,12 @@ public class OfficialModelPricingService {
             if (parsed.isEmpty()) {
                 throw new IllegalArgumentException("Official model price catalog contains no usable token prices");
             }
-            return new ParsedCatalog(Map.copyOf(parsed), root, content);
+            return new ParsedCatalog(
+                Map.copyOf(parsed),
+                ModelPriceRepoModelIds.syncedSpecs(root),
+                content,
+                effectiveSourceUrl
+            );
         } catch (JacksonException error) {
             throw new IllegalArgumentException("Could not parse official model price catalog", error);
         }
@@ -323,8 +389,8 @@ public class OfficialModelPricingService {
             Path cached = cacheDirectory.resolve("catalog.json");
             if (Files.isRegularFile(cached)) {
                 try {
-                    ParsedCatalog parsed = parseCatalogDocument(Files.readAllBytes(cached));
-                    replaceCatalog(parsed.prices(), parsed.json());
+                    ParsedCatalog parsed = parseCatalogDocument(Files.readAllBytes(cached), cached.toString());
+                    replaceCatalog(parsed.prices(), parsed.syncedSpecs());
                     log.info("Loaded {} cached official model prices", parsed.prices().size());
                     return;
                 } catch (IOException | RuntimeException error) {
@@ -336,16 +402,28 @@ public class OfficialModelPricingService {
     }
 
     private void loadBundledCatalog() {
+        BundledSnapshot cached = bundledSnapshot;
+        if (cached != null && cached.rawLength() <= properties.getMaxCatalogBytes()) {
+            catalog = cached.prices();
+            resolver = cached.resolver();
+            syncedSpecs = cached.syncedSpecs();
+            return;
+        }
         try (InputStream input = new ClassPathResource(BUNDLED_CATALOG).getInputStream()) {
-            ParsedCatalog parsed = parseCatalogDocument(input.readAllBytes());
-            replaceCatalog(parsed.prices(), parsed.json());
+            byte[] bytes = input.readAllBytes();
+            ParsedCatalog parsed = parseCatalogDocument(bytes, BUNDLED_CATALOG);
+            OfficialPriceResolver builtResolver = new OfficialPriceResolver(parsed.prices());
+            bundledSnapshot = new BundledSnapshot(parsed.prices(), builtResolver, parsed.syncedSpecs(), bytes.length);
+            catalog = parsed.prices();
+            resolver = builtResolver;
+            syncedSpecs = parsed.syncedSpecs();
             log.info("Loaded {} bundled official model prices", parsed.prices().size());
         } catch (IOException | RuntimeException error) {
             throw new IllegalStateException("Could not load bundled official model price catalog", error);
         }
     }
 
-    private ParsedCatalog verifiedCatalog(String checksumDocument, byte[] content) {
+    private ParsedCatalog verifiedCatalog(String checksumDocument, byte[] content, String effectiveSourceUrl) {
         String expected = checksumDocument == null ? "" : checksumDocument.trim().split("\\s+", 2)[0].toLowerCase(Locale.ROOT);
         if (!expected.matches("[0-9a-f]{64}")) {
             throw new IllegalArgumentException("Official model price checksum is invalid");
@@ -357,12 +435,12 @@ public class OfficialModelPricingService {
         )) {
             throw new IllegalArgumentException("Official model price checksum does not match downloaded catalog");
         }
-        return parseCatalogDocument(content);
+        return parseCatalogDocument(content, effectiveSourceUrl);
     }
 
-    private void replaceCatalog(Map<String, OfficialModelPrice> next, JsonNode json) {
+    private void replaceCatalog(Map<String, OfficialModelPrice> next, List<ModelDtos.ModelSpec> nextSyncedSpecs) {
         catalog = next;
-        catalogJson = json;
+        syncedSpecs = nextSyncedSpecs == null ? List.of() : nextSyncedSpecs;
         resolver = new OfficialPriceResolver(next);
     }
 
@@ -396,11 +474,11 @@ public class OfficialModelPricingService {
         if (catalogProvider == null) {
             return;
         }
-        if (!settings.get().syncCatalogIds() || catalogJson == null) {
+        if (!settings.get().syncCatalogIds() || syncedSpecs.isEmpty()) {
             catalogProvider.applySyncedBuiltIns(List.of());
             return;
         }
-        catalogProvider.applySyncedBuiltIns(ModelPriceRepoModelIds.syncedSpecs(catalogJson));
+        catalogProvider.applySyncedBuiltIns(syncedSpecs);
     }
 
     private String sha256(byte[] content) {
@@ -480,8 +558,17 @@ public class OfficialModelPricingService {
 
     private record ParsedCatalog(
         Map<String, OfficialModelPrice> prices,
-        JsonNode json,
-        byte[] raw
+        List<ModelDtos.ModelSpec> syncedSpecs,
+        byte[] raw,
+        String effectiveSourceUrl
+    ) {
+    }
+
+    private record BundledSnapshot(
+        Map<String, OfficialModelPrice> prices,
+        OfficialPriceResolver resolver,
+        List<ModelDtos.ModelSpec> syncedSpecs,
+        int rawLength
     ) {
     }
 }

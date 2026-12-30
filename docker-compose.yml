@@ -138,7 +138,7 @@ services:
       STARRY_PAYMENT_PROVIDER_RECONCILIATION_INTERVAL: ${STARRY_PAYMENT_PROVIDER_RECONCILIATION_INTERVAL:-PT30S}
       STARRY_PAYMENT_PROVIDER_RECONCILIATION_INITIAL_DELAY: ${STARRY_PAYMENT_PROVIDER_RECONCILIATION_INITIAL_DELAY:-PT45S}
       STARRY_MODEL_PRICING_REMOTE_REFRESH_ENABLED: ${STARRY_MODEL_PRICING_REMOTE_REFRESH_ENABLED:-true}
-      STARRY_MODEL_PRICING_SYNC_CATALOG_IDS: ${STARRY_MODEL_PRICING_SYNC_CATALOG_IDS:-false}
+      STARRY_MODEL_PRICING_SYNC_CATALOG_IDS: ${STARRY_MODEL_PRICING_SYNC_CATALOG_IDS:-true}
       STARRY_MODEL_PRICING_DIR: /app/model-pricing
       STARRY_MODEL_PRICING_SOURCE_URL: ${STARRY_MODEL_PRICING_SOURCE_URL:-https://raw.githubusercontent.com/Wei-Shaw/model-price-repo/main/model_prices_and_context_window.json}
       STARRY_MODEL_PRICING_CHECKSUM_URL: ${STARRY_MODEL_PRICING_CHECKSUM_URL:-https://raw.githubusercontent.com/Wei-Shaw/model-price-repo/main/model_prices_and_context_window.sha256}
@@ -179,7 +179,10 @@ services:
       STARRY_EGRESS_CONTROLLER_SECRET: ${STARRY_EGRESS_CONTROLLER_SECRET:-}
       # glibc keeps one malloc arena per thread by default, which inflates resident memory of a busy JVM.
       MALLOC_ARENA_MAX: "2"
-      JAVA_OPTS: "${JAVA_OPTS:--Xms64m -Xmx768m -XX:MaxDirectMemorySize=256m -XX:+ExitOnOutOfMemoryError -XX:G1PeriodicGCInterval=300000 -XX:-G1PeriodicGCInvokesConcurrent -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30}"
+      # The heap is given back to the server after a peak (docs/PERFORMANCE.md). G1 is named because on one core, or with
+      # less than about 1.8 GB, the JVM would choose Serial, which never gives it back. G1 does so once 30 s pass without
+      # any collection; keep that short, because light traffic still causes a collection every minute or two.
+      JAVA_OPTS: "${JAVA_OPTS:--Xms64m -Xmx768m -XX:MaxDirectMemorySize=256m -XX:+ExitOnOutOfMemoryError -XX:+UseG1GC -XX:G1PeriodicGCInterval=30000 -XX:-G1PeriodicGCInvokesConcurrent -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30}"
     volumes:
       - ./data/backups:/app/backups
       - ./data/security:/app/security

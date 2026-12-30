@@ -108,6 +108,48 @@ class DefaultSourceTierPlannerSessionTest {
     }
 
     @Test
+    void aRequestThatNamesNoSessionIsToldByTheBodyAsItWasBeforePluginsAddedToItsPrompt() {
+        loaded(vendor(true), threeTiers("1", "1", "1"));
+        // A plugin put the same 4 KiB in front of the first question of every conversation, which is all of it the fingerprint reads.
+        String text = "same in every request. ".repeat(200) + "\n\n";
+        ObjectNode first = body();
+        ((ObjectNode) first.withArray("messages").get(0)).put("content", text + "hi");
+        ObjectNode second = body();
+        ((ObjectNode) second.withArray("messages").get(0)).put("content", text + "a different question");
+
+        // Told by the bodies the plans are made over, the two conversations are one session...
+        assertThat(plan(requestWith(first, null)).session().orElseThrow().key())
+            .isEqualTo(plan(requestWith(second, null)).session().orElseThrow().key());
+        // ...told by the bodies as the clients sent them they are two, and the first is the session it was without the plugin.
+        ObjectNode firstOriginal = body();
+        ObjectNode secondOriginal = body();
+        ((ObjectNode) secondOriginal.withArray("messages").get(0)).put("content", "a different question");
+        String one = plan(requestWith(first, null).withSessionBody(firstOriginal)).session().orElseThrow().key();
+        String two = plan(requestWith(second, null).withSessionBody(secondOriginal)).session().orElseThrow().key();
+        assertThat(one).isNotEqualTo(two);
+        assertThat(one).isEqualTo(plan(request(null)).session().orElseThrow().key());
+    }
+
+    @Test
+    void theBodyASessionIsToldByIsTheOneTheRequestIsSizedFromUnlessItWasGivenAnother() {
+        ObjectNode original = body();
+        TierPlanRequest request = request(null);
+        assertThat(request.sessionBody()).isSameAs(request.upstreamRequest());
+
+        TierPlanRequest given = request.withSessionBody(original);
+        assertThat(given.sessionBody()).isSameAs(original);
+        assertThat(given.upstreamRequest()).isSameAs(request.upstreamRequest());
+        // Whatever else is added to the request afterwards, the body is kept.
+        for (TierPlanRequest copy : List.of(
+            given.withSessionName("key-1:s"), given.withSelector(null), given.withEntry(TierEntry.MESSAGES),
+            given.withEntryFacts(null), given.withKeyHoldsPreference(false), given.withSuffixTakenOff(spelling -> true),
+            given.withRoute(TierRoute.KIRO))) {
+            assertThat(copy.sessionBody()).isSameAs(original);
+        }
+        assertThat(given.withSessionBody(null).sessionBody()).isSameAs(request.upstreamRequest());
+    }
+
+    @Test
     void aRequestThatCannotBeToldFromOthersHasNoSession() {
         loaded(vendor(true), threeTiers("1", "1", "1"));
         ObjectNode silent = mapper.createObjectNode();

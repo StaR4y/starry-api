@@ -129,6 +129,7 @@ public final class AnthropicModelCatalog {
         if (model.contains("claude-5")
             || model.contains("fable-5")
             || model.contains("mythos-5")
+            || (model.contains("-5-") && !model.contains("4-5") && !model.contains("4.5"))
             || (model.endsWith("-5") && !model.contains("4-5") && !model.contains("4.5"))) {
             return "Claude 5";
         }

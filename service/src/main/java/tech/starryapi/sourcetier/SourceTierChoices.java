@@ -22,14 +22,12 @@ import tech.starryapi.sourcetier.SourceTierSnapshot.VendorConfig;
  * the protocol behind it. The price is that of the provider's first model in the public model list that has one, priced
  * the way {@code /v1/models} prices it, so the figures agree with what the model list shows.
  *
- * <p>The pools are listed under the same switch as in the public model list ({@code publicListing} of the vendor): a
- * vendor that keeps its pool names to itself shows a user none. An administrator, who sets keys for others as well, is
- * always shown them. A provider without source tiers in use, or a release that cannot run them, has none to show.
+ * <p>Whenever a vendor has source tiers enabled, its selectable pools are offered to any authenticated user setting an
+ * API key's preference so tier selection is immediately available without requiring the separate public model listing
+ * flag. A provider without source tiers in use, or a release that cannot run them, has none to show.
  */
 @Component
 public class SourceTierChoices {
-
-    private static final String ADMIN_ROLE = "ADMIN";
 
     private final SourceTierRegistry registry;
     private final SourceTierRuntimeInfo runtime;
@@ -81,7 +79,7 @@ public class SourceTierChoices {
         }
         SourceTierSnapshot snapshot = registry.snapshot();
         Optional<VendorConfig> config = snapshot.vendor(vendor).filter(VendorConfig::enabled);
-        if (config.isEmpty() || !(config.get().publicListing() || isAdmin(principal))) {
+        if (config.isEmpty()) {
             return List.of();
         }
         return snapshot.tiers(vendor).stream()
@@ -126,9 +124,5 @@ public class SourceTierChoices {
 
     private static SourceTierDtos.MyTier unpriced(Tier tier) {
         return new SourceTierDtos.MyTier(tier.tierId(), tier.level(), tier.name(), tier.priceFactor(), null);
-    }
-
-    private static boolean isAdmin(AdminPrincipal principal) {
-        return principal != null && ADMIN_ROLE.equalsIgnoreCase(principal.role());
     }
 }

@@ -124,7 +124,8 @@ class ModelPricingServiceTest {
             BigDecimal.ONE
         ).block();
 
-        assertThat(cost).isEqualByComparingTo("0.296520");
+        // Official snapshot prices: input 0.30/M, cache_read 0.006/M, output 1.20/M => 0.03 + 0.0054 + 1.20 = 1.235400.
+        assertThat(cost).isEqualByComparingTo("1.235400");
     }
 
     @Test

@@ -2,6 +2,7 @@ package tech.starryapi.plugin;
 
 import java.security.SecureRandom;
 import java.time.Instant;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -47,7 +48,8 @@ public class PluginSecurityService {
         return root(principal).map(ignored -> true).onErrorResume(ApiException.class, ignored -> Mono.just(false));
     }
 
-    public Mono<PluginDtos.Challenge> send(AdminPrincipal actor, String sessionHash, String password) {
+    /** @param call the call of the management API this is for; it is told why a check failed */
+    public Mono<PluginDtos.Challenge> send(AdminPrincipal actor, String sessionHash, String password, PluginApiCall call) {
         return root(actor).flatMap(root -> {
             if (root.getEmail() == null || !root.getEmail().matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+")) {
                 return Mono.error(error(HttpStatus.CONFLICT, "PLUGIN_ROOT_EMAIL_MISSING", "请先为 root 账号绑定有效邮箱"));
@@ -64,27 +66,27 @@ public class PluginSecurityService {
                         "PLUGIN_CODE_COOLDOWN", "请等待 60 秒后再发送验证码")));
                 }
                 return matches(root, password).flatMap(valid -> {
-                    if (!valid) return reject(state, actor, "PASSWORD_REJECTED", now);
+                    if (!valid) return reject(state, call, "password", now);
                     return Mono.fromCallable(() -> {
                         String salt = passwords.newSalt();
                         return new String[] {salt, passwords.hash(code, salt)};
                     }).subscribeOn(Schedulers.boundedElastic()).flatMap(pair -> store.challenge(
                         id, pair[1], pair[0], sessionHash, identity(root), expires))
-                        .then(store.audit("", actor.userId(), "CODE_REQUEST", "ACCEPTED", "root email challenge"))
                         .thenReturn(new Decision(null));
                 });
             }).flatMap(decision -> decision.error() == null ? Mono.just(decision) : Mono.error(decision.error()))
                 .flatMap(ignored -> mailer.send(root.getEmail(), code)
                     .then(store.delivered(id, true))
-                    .then(store.audit("", actor.userId(), "CODE_DELIVERY", "SENT", "root email challenge"))
                     .thenReturn(new PluginDtos.Challenge(id, maskEmail(root.getEmail()), expires, 60))
-                    .onErrorResume(failure -> store.delivered(id, false)
-                        .then(store.audit("", actor.userId(), "CODE_DELIVERY", "FAILED", failure.getClass().getSimpleName()))
-                        .then(Mono.error(failure))));
+                    .onErrorResume(failure -> store.delivered(id, false).then(Mono.error(failure))));
         });
     }
 
-    public Mono<Void> enable(AdminPrincipal actor, String sessionHash, PluginDtos.Enable request) {
+    /**
+     * @param call the call of the management API this is for. That it succeeded, and which agreement was accepted, is written to the
+     *     audit in the transaction that turns developer mode on, so there is never one without the other
+     */
+    public Mono<Void> enable(AdminPrincipal actor, String sessionHash, PluginDtos.Enable request, PluginApiCall call) {
         if (!request.acceptRisk()) return Mono.error(error(HttpStatus.BAD_REQUEST,
             "PLUGIN_RISK_ACCEPTANCE_REQUIRED", "请先阅读并同意《插件许可与使用协议》，接受来自第三方的插件"));
         if (!agreements.matches(LegalAgreements.Kind.PLUGIN, request.agreementVersion(), request.agreementLocale(),
@@ -100,23 +102,24 @@ public class PluginSecurityService {
             if (!state.delivered() || !request.challengeId().equals(state.challengeId())
                 || !sessionHash.equals(state.sessionHash()) || !identity(root).equals(state.identityHash())
                 || state.expiresAt() == null || !state.expiresAt().isAfter(now)) {
-                return reject(state, actor, "CHALLENGE_REJECTED", now);
+                return reject(state, call, "challenge", now);
             }
             return matches(root, request.password()).zipWith(Mono.fromCallable(() -> passwords.matches(
                 request.code(), state.codeSalt(), state.codeHash())).subscribeOn(Schedulers.boundedElastic()))
                 .flatMap(valid -> !valid.getT1() || !valid.getT2()
-                    ? reject(state, actor, "VERIFICATION_REJECTED", now)
-                    : store.mode(true).then(store.audit("", actor.userId(), "DEVELOPER_MODE", "ENABLED",
-                        "root password and email verified; plugin agreement accepted (" + agreed
-                            + "): third-party plugins, full-trust code execution"))
+                    ? reject(state, call, "password-or-code", now)
+                    : store.mode(true).then(Mono.defer(() -> store.append(List.of(call.note("verified", "password,email")
+                        .note("agreement", agreed).succeeded()))))
                         .thenReturn(new Decision(null)));
-        })).flatMap(decision -> decision.error() == null ? Mono.empty() : Mono.error(decision.error()));
+        })).flatMap(decision -> {
+            if (decision.error() != null) return Mono.error(decision.error());
+            call.recorded();
+            return Mono.empty();
+        });
     }
 
     public Mono<Void> disable(AdminPrincipal actor) {
-        return root(actor).flatMap(root -> store.locked(state -> store.mode(false).then(store.stopAll())
-            .then(store.audit("", actor.userId(), "DEVELOPER_MODE", "DISABLED", "loading revoked; managed cleanup requested"))
-            .thenReturn(true))).then();
+        return root(actor).flatMap(root -> store.locked(state -> store.mode(false).then(store.stopAll()).thenReturn(true))).then();
     }
 
     private Mono<Boolean> matches(AdminUserEntity root, String password) {
@@ -125,11 +128,11 @@ public class PluginSecurityService {
             .subscribeOn(Schedulers.boundedElastic());
     }
 
-    private Mono<Decision> reject(PluginStore.SecurityState state, AdminPrincipal actor, String action, Instant now) {
+    private Mono<Decision> reject(PluginStore.SecurityState state, PluginApiCall call, String what, Instant now) {
         int previous = state.failures() >= 5 && state.lockedUntil() != null && !state.lockedUntil().isAfter(now)
             ? 0 : state.failures();
-        return store.failure(previous, now).then(store.audit("", actor.userId(), action, "DENIED",
-                "verification failed; attempt=" + (previous + 1)))
+        call.note("rejected", what).note("attempt", previous + 1);
+        return store.failure(previous, now)
             .thenReturn(new Decision(error(HttpStatus.FORBIDDEN, "PLUGIN_VERIFICATION_FAILED",
                 "密码或验证码无效，或验证已过期；连续失败 5 次将锁定验证 15 分钟")));
     }

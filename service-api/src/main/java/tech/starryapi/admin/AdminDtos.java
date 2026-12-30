@@ -57,7 +57,7 @@ public final class AdminDtos {
 
     public record ChangePasswordRequest(
         @NotBlank @Size(max = 128) String oldPassword,
-        @NotBlank @Size(min = 12, max = 128) String newPassword
+        @NotBlank @Size(min = 10, max = 128) String newPassword
     ) {
     }
 
@@ -65,7 +65,7 @@ public final class AdminDtos {
         @NotBlank String username,
         @Email @NotBlank String email,
         String displayName,
-        @NotBlank @Size(min = 12, max = 128) String password,
+        @NotBlank @Size(min = 10, max = 128) String password,
         String verifyCode,
         String inviteCode,
         String emailVerificationToken,

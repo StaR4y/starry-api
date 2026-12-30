@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -218,6 +219,70 @@ class ApiKeyTierPreferencePostgreSqlIntegrationTest extends PostgreSqlIntegratio
 
         assertThat(preferring.tierPreference()).isEqualTo(stored(preferring.keyId())).isEqualTo("l2");
         assertThat(indifferent.tierPreference()).isNull();
+    }
+
+    @Test
+    void allowedModelsPersistValidateResetOnProviderChangeAndAuthenticateForModelListing() {
+        AdminPrincipal owner = user("10");
+
+        // Create with allowed model subset within OpenAI
+        ApiKeyDtos.CreatedApiKeyResponse created = keys.create(owner, new ApiKeyDtos.CreateApiKeyRequest(
+            "codex-only", BigDecimal.ONE, "OpenAI", "BALANCE", "auto", List.of("gpt-5.4", "gpt-5.3-codex")
+        )).block();
+        assertThat(created.allowedModels()).containsExactly("gpt-5.4", "gpt-5.3-codex");
+        assertThat(authenticated(created.key()).allowedModels()).containsExactly("gpt-5.4", "gpt-5.3-codex");
+
+        // Cross-provider model is rejected on create
+        assertThatThrownBy(() -> keys.create(owner, new ApiKeyDtos.CreateApiKeyRequest(
+            "bad-model", null, "OpenAI", "BALANCE", "auto", List.of("claude-sonnet-4.5")
+        )).block()).isInstanceOfSatisfying(ApiException.class, error -> {
+            assertThat(error.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+            assertThat(error.getCode()).isEqualTo("API_KEY_ALLOWED_MODELS_INVALID");
+        });
+
+        // Update without touching allowedModels preserves it
+        keys.update(owner, created.keyId(), new ApiKeyDtos.UpdateApiKeyRequest("renamed", null, null, null)).block();
+        assertThat(authenticated(created.key()).allowedModels()).containsExactly("gpt-5.4", "gpt-5.3-codex");
+
+        // Switching provider without giving allowedModels clears the old provider's allowlist
+        keys.update(owner, created.keyId(), new ApiKeyDtos.UpdateApiKeyRequest(null, null, null, "Anthropic")).block();
+        assertThat(storedAllowedModels(created.keyId())).isNull();
+        assertThat(authenticated(created.key()).allowedModels()).isEmpty();
+
+        // Setting allowedModels for the current provider (without resending provider) works
+        keys.update(owner, created.keyId(), new ApiKeyDtos.UpdateApiKeyRequest(
+            null, null, null, null, null, null, null, List.of("claude-sonnet-4.5")
+        )).block();
+        assertThat(authenticated(created.key()).allowedModels()).containsExactly("claude-sonnet-4.5");
+
+        // Exhausting credits_limit blocks proxy calls (429) but still allows /v1/models listing
+        db.sql("UPDATE api_keys SET total_credits = 2 WHERE key_id = :id").bind("id", created.keyId()).fetch().rowsUpdated().block();
+        assertThatThrownBy(() -> authenticated(created.key()))
+            .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.getStatus()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS));
+        ApiKeyPrincipal listedPrincipal = keys.authenticateForModelListing(MockServerWebExchange.from(
+            MockServerHttpRequest.get("/v1/models").header("Authorization", "Bearer " + created.key()))).block();
+        assertThat(listedPrincipal.modelProvider()).isEqualTo("Anthropic");
+        assertThat(listedPrincipal.allowedModels()).containsExactly("claude-sonnet-4.5");
+
+        // Clearing allowedModels with empty list restores all models of provider
+        keys.update(owner, created.keyId(), new ApiKeyDtos.UpdateApiKeyRequest(
+            null, null, null, null, null, null, null, List.of()
+        )).block();
+        assertThat(storedAllowedModels(created.keyId())).isNull();
+
+        // Disabling the key rejects /v1/models with 401
+        keys.update(owner, created.keyId(), new ApiKeyDtos.UpdateApiKeyRequest(null, false, null, null)).block();
+        assertThatThrownBy(() -> keys.authenticateForModelListing(MockServerWebExchange.from(
+            MockServerHttpRequest.get("/v1/models").header("Authorization", "Bearer " + created.key()))).block())
+            .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.getStatus()).isEqualTo(HttpStatus.UNAUTHORIZED));
+    }
+
+    private String storedAllowedModels(String keyId) {
+        return db.sql("SELECT allowed_models FROM api_keys WHERE key_id = :id").bind("id", keyId)
+            .map((row, metadata) -> java.util.Optional.ofNullable(row.get("allowed_models", String.class)))
+            .one()
+            .block()
+            .orElse(null);
     }
 
     // ---- fixtures ----

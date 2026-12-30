@@ -106,9 +106,11 @@ run_flow() {
   PULL_IMAGE="${FLOW_PULL_IMAGE:-true}" \
   REPO_RAW_BASE="$RELEASE_FILES" \
   CLI_LINK_PATH="" \
+  SERVER_MEMORY="${FLOW_SERVER_MEMORY:-}" \
   STARRY_INSTALL_LIBRARY_ONLY=true \
     bash -c '
       source "$INSTALLER"
+      server_memory_mib() { printf "%s" "$SERVER_MEMORY"; }
       ensure_docker() { :; }
       ensure_compose() { COMPOSE_CMD=(mock-compose); }
       download_file() {
@@ -285,10 +287,10 @@ if grep -q ' up -d' "$elsewhere_case.commands.log"; then
   fail_test "nothing may start when another deployment owns the containers"
 fi
 
-# An upgrade that works: the new image is in .env, and the rest of .env stays as it was.
+# An upgrade that works: the new image is in .env, and the rest of .env stays as it was, on a small server too.
 upgrade_case="$TEST_ROOT/image-upgrade"
 prepare_image_deployment "$upgrade_case"
-run_flow success "$upgrade_case" false || fail_test "an upgrade failed: $(cat "$upgrade_case.output.log")"
+FLOW_SERVER_MEMORY=1024 run_flow success "$upgrade_case" false || fail_test "an upgrade failed: $(cat "$upgrade_case.output.log")"
 grep -q '^STARRY_IMAGE=ghcr.io/star4y/starry-api:v2.0.0$' "$upgrade_case/.env" \
   || fail_test "an upgrade must point .env at the new release"
 [[ "$(grep -c '^STARRY_IMAGE=' "$upgrade_case/.env")" -eq 1 ]] || fail_test "STARRY_IMAGE must be assigned once"
@@ -330,6 +332,27 @@ printf 'STARRY_TLS_SECRET=x\n' >> "$tls_case/.env"
 run_flow success "$tls_case" false || fail_test "an upgrade with the TLS bridge failed: $(cat "$tls_case.output.log")"
 grep -q 'docker-compose.tls-bridge.yml up -d --no-build$' "$tls_case.output.log" \
   || fail_test "the summary must say how to bring the TLS bridge back"
+
+# The Java options an installer before 2026-10-21 wrote into .env override the default. The upgrade keeps the line and says how
+# to get rid of it. Any other options are the operator's own.
+java_opts_upgrade() {
+  local case_dir="$TEST_ROOT/$1"
+  prepare_image_deployment "$case_dir"
+  [[ -z "$2" ]] || printf 'JAVA_OPTS=%s\n' "$2" >> "$case_dir/.env"
+  run_flow success "$case_dir" false || fail_test "an upgrade with JAVA_OPTS=$2 failed: $(cat "$case_dir.output.log")"
+  [[ "$(grep '^JAVA_OPTS=' "$case_dir/.env" || true)" == "${2:+JAVA_OPTS=$2}" ]] \
+    || fail_test "an upgrade must leave JAVA_OPTS=$2 in .env alone"
+}
+for old_java_opts in '-XX:MaxRAMPercentage=75.0' '"-XX:MaxRAMPercentage=75.0"'; do
+  java_opts_upgrade "java-opts-old-${#old_java_opts}" "$old_java_opts"
+  grep -Fq "delete that line from $TEST_ROOT/java-opts-old-${#old_java_opts}/.env" "$TEST_ROOT/java-opts-old-${#old_java_opts}.output.log" \
+    || fail_test "the summary must say how to replace JAVA_OPTS=$old_java_opts"
+done
+java_opts_upgrade java-opts-own '"-Xms256m -Xmx1g -XX:MaxRAMPercentage=75.0"'
+java_opts_upgrade java-opts-none ''
+if grep -q 'JAVA_OPTS' "$TEST_ROOT/java-opts-own.output.log" "$TEST_ROOT/java-opts-none.output.log"; then
+  fail_test "only the options of the older installer are to be mentioned"
+fi
 
 # The steps run in this order: a pull that fails leaves the stack alone.
 pull_line="$(grep -n '^docker pull ' "$upgrade_case.commands.log" | head -n 1 | cut -d: -f1)"
@@ -497,6 +520,32 @@ if grep -qi 'mihomo license\|GPL-3.0' "$no_mihomo_case.output.log"; then
   fail_test "an install without Mihomo must not talk about the Mihomo license"
 fi
 
+# A server with 2 GB of memory or less gets a smaller database cache and connection pool. A larger one, and one whose memory
+# cannot be told, keeps the defaults of the Compose file.
+small_server_settings_of() {
+  grep -E '^POSTGRES_(SHARED_BUFFERS|POOL_MAX_SIZE)=' "$1/.env" | tr '\n' ' '
+}
+for server_memory in 961 2048 2049 3905 unknown; do
+  memory_case="$TEST_ROOT/fresh-memory-$server_memory"
+  mkdir -p "$memory_case"
+  FLOW_SERVER_MEMORY="${server_memory#unknown}" run_flow success "$memory_case" false auto \
+    || fail_test "a fresh install with $server_memory MiB of memory failed: $(cat "$memory_case.output.log")"
+  expected_settings=""
+  case "$server_memory" in
+    961|2048) expected_settings="POSTGRES_SHARED_BUFFERS=128MB POSTGRES_POOL_MAX_SIZE=10 " ;;
+  esac
+  [[ "$(small_server_settings_of "$memory_case" || true)" == "$expected_settings" ]] \
+    || fail_test "with $server_memory MiB of memory .env must hold '${expected_settings}', got: $(small_server_settings_of "$memory_case" || true)"
+done
+grep -q 'This server has 2048 MiB of memory: using a smaller database cache' "$TEST_ROOT/fresh-memory-2048.output.log" \
+  || fail_test "the installer must say that it uses the settings of a small server"
+[[ "$(ls -ld "$TEST_ROOT/fresh-memory-2048/.env" | cut -c1-10)" == "-rw-------" ]] || fail_test ".env must be private on a small server too"
+
+# The memory comes from the kernel. Without its file there is none, and that is not an error.
+printf 'MemTotal:        2006396 kB\nMemFree:          180432 kB\n' > "$TEST_ROOT/meminfo"
+[[ "$(STARRY_INSTALL_LIBRARY_ONLY=true bash -c 'source "$1"; server_memory_mib "$2"; printf "/"; server_memory_mib "$2.missing"' _ "$INSTALLER" "$TEST_ROOT/meminfo")" == "1959/" ]] \
+  || fail_test "the installer must read the memory of the server"
+
 # A source checkout is not an install directory: the installer would replace its Compose file.
 checkout_case="$TEST_ROOT/checkout"
 mkdir -p "$checkout_case"
@@ -592,6 +641,14 @@ grep -q -- '- ./data/documentation:/app/documentation$' "$compose_file" \
   || fail_test "Compose must keep documentation attachments outside the container"
 grep -q 'STARRY_ACCOUNT_ALLOCATION_LEASE_RETENTION_DAYS: ${STARRY_ACCOUNT_ALLOCATION_LEASE_RETENTION_DAYS:-7}$' "$compose_file" \
   || fail_test "Compose must hold the retention defaults, because a generated .env does not repeat them"
+# Java would choose Serial on one core or with little memory, and wait for a long silence that light traffic never leaves:
+# either way the heap of a peak is kept. A checkout gets the same options from .env.example.
+default_java_opts="$(sed -n 's/^      JAVA_OPTS: "${JAVA_OPTS:-\(.*\)}"$/\1/p' "$compose_file")"
+for java_option in -Xms64m -Xmx768m -XX:+ExitOnOutOfMemoryError -XX:+UseG1GC -XX:G1PeriodicGCInterval=30000 -XX:-G1PeriodicGCInvokesConcurrent; do
+  [[ " $default_java_opts " == *" $java_option "* ]] || fail_test "the default JAVA_OPTS must contain $java_option"
+done
+grep -Fxq "JAVA_OPTS=\"$default_java_opts\"" "${ROOT_DIR}/.env.example" \
+  || fail_test ".env.example must hold the same JAVA_OPTS as the Compose file"
 grep -q 'profiles: \["mihomo"\]' "$compose_file" || fail_test "the mihomo service must belong to the mihomo profile"
 grep -q 'image: metacubex/mihomo:${MIHOMO_VERSION:-v1.19.32}$' "$compose_file" \
   || fail_test "the mihomo service must use the pinned official image"
@@ -616,6 +673,13 @@ if docker compose version >/dev/null 2>&1; then
   for compose_env in "$fresh_case/.env" "${ROOT_DIR}/.env.example"; do
     docker compose --env-file "$compose_env" -f "$compose_file" config -q \
       || fail_test "docker compose rejects the Compose file with $compose_env"
+  done
+  # A generated .env does not hold JAVA_OPTS, so the container gets the default of the Compose file.
+  env -u JAVA_OPTS -u POSTGRES_SHARED_BUFFERS -u POSTGRES_POOL_MAX_SIZE \
+    docker compose --env-file "$TEST_ROOT/fresh-memory-2048/.env" -f "$compose_file" config --format json > "$TEST_ROOT/rendered.json" \
+    || fail_test "docker compose rejects the Compose file with the .env of a small server"
+  for rendered_value in "\"JAVA_OPTS\": \"$default_java_opts\"" '"POSTGRES_POOL_MAX_SIZE": "10"' '"shared_buffers=128MB"'; do
+    grep -Fq -- "$rendered_value" "$TEST_ROOT/rendered.json" || fail_test "the stack of a small server must hold $rendered_value"
   done
   rendered_image="$(docker compose --env-file "$fresh_case/.env" -f "$compose_file" config --images | grep starry-api || true)"
   [[ "$rendered_image" == "ghcr.io/star4y/starry-api:v2.0.0" ]] \

@@ -5,7 +5,7 @@
    *
    * 关键点：API Key 按登录用户隔离，完整密钥由后端保存在所属用户记录中，便于直接复制。
    */
-  import { computed, onMounted, reactive, ref, watch } from 'vue';
+  import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
   import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus';
   import {
     MoreFilled,
@@ -26,6 +26,7 @@
   import { useAuthStore } from '@/stores/auth';
   import type { ApiKey, CreateApiKeyRequest, CreatedApiKey, ModelInfo } from '@/types/api';
   import { canonicalCatalogProvider, getProviderOrder, orderOf } from '@/platforms/models';
+  import { copyText } from '@/utils/clipboard';
   import { formatDateTime, formatNumber, shorten } from '@/utils/format';
   import { AUTO_PREFERENCE, preferenceChoices, preferenceValue } from './tierPreference';
   import { useSetupTier } from './setupTier';
@@ -137,7 +138,15 @@
   });
 
   async function loadModelProviders() {
-    models.value = await systemApi.models();
+    try {
+      models.value = await systemApi.models();
+    } catch {
+      /* The shared HTTP client reports availability errors. */
+    }
+  }
+
+  async function refreshAll() {
+    await Promise.all([loadKeys(), loadModelProviders()]);
   }
 
   /* ============= 新建 / 编辑 ============= */
@@ -148,15 +157,50 @@
   const formRef = ref<FormInstance>();
   const formSubmitting = ref(false);
   const editingKeyId = ref<string | null>(null);
+  const initialModelProvider = ref('');
+  const initialAllowedModels = ref<string[]>([]);
+
+  function normalizedAllowedModelsKey(list: string[]) {
+    return [...new Set(list.map((id) => id.trim().toLowerCase()).filter(Boolean))].sort().join('\0');
+  }
 
   const form = reactive({
     billingSource: 'BALANCE' as 'BALANCE' | 'CODING_PLAN',
     name: '',
     creditsLimit: undefined as number | undefined,
     modelProvider: '',
+    allowedModels: [] as string[],
     enabled: true,
     tierPreference: AUTO_PREFERENCE,
   });
+
+  /** 当前所选模型分类下可指定的具体模型（保留编辑时已绑定但暂未列出的旧 ID，防止保存悄悄丢掉） */
+  const providerModelOptions = computed(() => {
+    const provider = canonicalCatalogProvider(form.modelProvider);
+    if (!provider) return [];
+    const seen = new Set<string>();
+    const items: { id: string; family: string; unavailable?: boolean }[] = [];
+    for (const model of models.value) {
+      if (canonicalCatalogProvider(model.provider || model.owned_by) !== provider) continue;
+      const key = model.id.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      items.push({ id: model.id, family: model.family || '' });
+    }
+    for (const existing of form.allowedModels) {
+      const key = existing.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        items.push({ id: existing, family: '', unavailable: true });
+      }
+    }
+    return items.sort((a, b) => a.id.localeCompare(b.id));
+  });
+
+  function onModelProviderChange() {
+    form.allowedModels = [];
+    form.tierPreference = AUTO_PREFERENCE;
+  }
 
   /** 这个厂商能选的号池；没有启用号源分级的部署读到空列表，下面的选项也就不出现 */
   const tierChoices = useTierChoices(
@@ -220,6 +264,7 @@
       name: '',
       creditsLimit: undefined,
       modelProvider: modelProviders.value[0]?.name || '',
+      allowedModels: [],
       enabled: true,
       tierPreference: AUTO_PREFERENCE,
     });
@@ -228,22 +273,33 @@
   function openCreate() {
     formMode.value = 'create';
     editingKeyId.value = null;
+    initialModelProvider.value = '';
+    initialAllowedModels.value = [];
     resetForm();
     formVisible.value = true;
+    void nextTick(() => formRef.value?.clearValidate());
+    if (!models.value.length) void loadModelProviders();
   }
 
   function openEdit(row: ApiKey) {
     formMode.value = 'edit';
     editingKeyId.value = row.keyId;
+    const provider = row.modelProvider === '*' ? '' : row.modelProvider;
+    const allowed = Array.isArray(row.allowedModels) ? [...row.allowedModels] : [];
+    initialModelProvider.value = provider;
+    initialAllowedModels.value = allowed;
     Object.assign(form, {
       billingSource: row.billingSource || 'BALANCE',
       name: row.name,
       creditsLimit: row.creditsLimit ?? undefined,
-      modelProvider: row.modelProvider === '*' ? '' : row.modelProvider,
+      modelProvider: provider,
+      allowedModels: [...allowed],
       enabled: row.enabled,
       tierPreference: preferenceValue(row.tierPreference),
     });
     formVisible.value = true;
+    void nextTick(() => formRef.value?.clearValidate());
+    if (!models.value.length) void loadModelProviders();
   }
 
   /* 创建后密钥展示 */
@@ -318,7 +374,7 @@
 
   async function copy(text: string, successMessage = t('已复制')) {
     try {
-      await navigator.clipboard.writeText(text);
+      await copyText(text);
       ElMessage.success(successMessage);
     } catch {
       ElMessage.warning(t('请手动复制'));
@@ -490,12 +546,18 @@
           creditsLimit: form.creditsLimit,
           modelProvider: form.modelProvider,
           tierPreference: form.tierPreference,
+          ...(form.allowedModels.length > 0 ? { allowedModels: [...form.allowedModels] } : {}),
         };
         const created = await apiKeysApi.create(payload);
         formVisible.value = false;
         newKey.value = created;
         newKeyVisible.value = true;
       } else if (editingKeyId.value) {
+        const providerChanged = form.modelProvider !== initialModelProvider.value;
+        const allowedModelsChanged =
+          providerChanged ||
+          normalizedAllowedModelsKey(form.allowedModels) !==
+            normalizedAllowedModelsKey(initialAllowedModels.value);
         await apiKeysApi.update(editingKeyId.value, {
           billingSource: form.billingSource,
           clearCreditsLimit: form.creditsLimit == null,
@@ -504,6 +566,7 @@
           modelProvider: form.modelProvider,
           enabled: form.enabled,
           tierPreference: form.tierPreference,
+          ...(allowedModelsChanged ? { allowedModels: [...form.allowedModels] } : {}),
         });
         ElMessage.success(t('已更新'));
         formVisible.value = false;
@@ -617,7 +680,7 @@
             :icon="Refresh"
             :aria-label="t('刷新密钥')"
             :loading="loading"
-            @click="loadKeys"
+            @click="refreshAll"
           />
         </el-tooltip>
       </template>
@@ -658,11 +721,21 @@
             </span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('模型分类')" min-width="150">
+        <el-table-column :label="t('模型分类')" min-width="176">
           <template #default="{ row }">
-            <div class="provider-cell" :class="{ 'provider-cell--tiered': row.tierPreference }">
+            <div
+              class="provider-cell"
+              :class="{ 'provider-cell--tiered': Boolean(row.tierPreference || row.allowedModels?.length) }"
+            >
               <ProviderLogo :provider="providerLabel(row.modelProvider)" :size="22" />
               <span>{{ providerLabel(row.modelProvider) }}</span>
+              <span
+                v-if="row.allowedModels?.length"
+                class="tier-chip"
+                :title="row.allowedModels.join(', ')"
+              >
+                {{ t('{p0} 个模型', { p0: row.allowedModels.length }) }}
+              </span>
               <span v-if="row.tierPreference" class="tier-chip" :title="t('号源偏好')">
                 {{ row.tierPreference }}
               </span>
@@ -792,7 +865,7 @@
             :no-data-text="t('暂无可用厂商')"
             class="provider-select"
             :aria-label="t('选择 API Key 模型分类')"
-            @change="form.tierPreference = AUTO_PREFERENCE"
+            @change="onModelProviderChange"
           >
             <template v-if="form.modelProvider" #prefix>
               <ProviderLogo :provider="form.modelProvider" :size="18" />
@@ -810,6 +883,41 @@
               </div>
             </el-option>
           </el-select>
+        </el-form-item>
+        <el-form-item v-if="form.modelProvider" :label="t('可用模型（可选）')">
+          <el-select
+            v-model="form.allowedModels"
+            multiple
+            filterable
+            clearable
+            collapse-tags
+            collapse-tags-tooltip
+            :max-collapse-tags="2"
+            :placeholder="t('留空表示允许该厂商全部模型')"
+            :no-data-text="t('当前厂商暂无可选模型')"
+            style="width: 100%"
+            :aria-label="t('选择 API Key 允许调用的模型')"
+          >
+            <el-option
+              v-for="item in providerModelOptions"
+              :key="item.id"
+              :label="item.id"
+              :value="item.id"
+            >
+              <div class="provider-option">
+                <strong>{{ item.id }}</strong>
+                <el-tag v-if="item.unavailable" size="small" type="warning" effect="plain">
+                  {{ t('已停用') }}
+                </el-tag>
+                <span v-else-if="item.family">{{ item.family }}</span>
+              </div>
+            </el-option>
+          </el-select>
+          <p class="field-hint">
+            {{
+              t('留空表示允许该厂商全部启用模型；指定后 /v1/models 仅返回所选模型，且不可调用其他模型。')
+            }}
+          </p>
         </el-form-item>
         <el-form-item v-if="showTierPreference" :label="t('号源偏好')">
           <TierChoiceSelect

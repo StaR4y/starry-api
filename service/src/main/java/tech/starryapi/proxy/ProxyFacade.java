@@ -21,6 +21,7 @@ import java.util.function.UnaryOperator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -173,6 +174,14 @@ public class ProxyFacade {
     private AnthropicChatWireConverter anthropicChatWireConverter;
     /** The limit of a Responses request that names none, before the model's own maximum is applied. */
     private long responsesDefaultOutputTokens = ProxyProperties.DEFAULT_RESPONSES_OUTPUT_TOKENS;
+
+    /** Optional plugin-contributed prompt injection; null in tests and hand-built facades means "dispatch untouched". */
+    @Autowired(required = false)
+    private SystemPromptInjector promptInjector;
+
+    /** Which models a plugin serves; null in tests and hand-built facades means that no plugin serves any. */
+    @Autowired(required = false)
+    private PluginVendorRouting pluginVendors;
 
     public ProxyFacade(
         ApiKeyService apiKeyService,
@@ -729,7 +738,8 @@ public class ProxyFacade {
                 tuple.getT2(),
                 // The chain holds this body anyway, so what the relays need of it is read once the caller is known and not
                 // for a request that is turned away at the door.
-                entryFacts(TierEntry.CHAT, request)
+                entryFacts(TierEntry.CHAT, request),
+                true
             ));
     }
 
@@ -758,7 +768,8 @@ public class ProxyFacade {
                 "/v1/chat/completions",
                 ResponseMode.OPENAI_CHAT,
                 policy,
-                entryFacts
+                entryFacts,
+                false
             ))
             .map(ProxyFacade::assistantText);
     }
@@ -793,7 +804,8 @@ public class ProxyFacade {
                 "/v1/messages",
                 ResponseMode.ANTHROPIC_MESSAGES,
                 tuple.getT2(),
-                entryFacts
+                entryFacts,
+                true
             ));
     }
 
@@ -812,7 +824,8 @@ public class ProxyFacade {
                 path,
                 ResponseMode.GEMINI_GENERATE_CONTENT,
                 tuple.getT2(),
-                entryFacts
+                entryFacts,
+                true
             ));
     }
 
@@ -960,6 +973,20 @@ public class ProxyFacade {
         }
     }
 
+    /**
+     * The facts with the injection that puts into the body of a relay the text plugins added to the prompt, where the relay is
+     * not given the body the request was planned over but the one its converter made of the original (the Messages and Gemini
+     * entries), which the injection never saw. Where the relay is given the planned body (the Chat entry; a Messages entry of
+     * a facade built without the converter), the text is in it already and it must not be added twice: the facts are left as
+     * they are, as they are when nothing was added.
+     */
+    private static TierEntryFacts withRelayPrompts(TierEntryFacts facts, SystemPromptInjector.Injected injected) {
+        if (facts == null || injected.relay() == null || !(facts.chatConversion() instanceof ConvertedChat)) {
+            return facts;
+        }
+        return facts.withPromptInjection(injected.relay());
+    }
+
     /** The plan of a request, and then the facts it was made from are let go. */
     private static Mono<TierPlan> releasingTheFacts(Mono<TierPlan> plan, TierEntryFacts facts) {
         return facts == null ? plan : plan
@@ -1040,8 +1067,23 @@ public class ProxyFacade {
         String entryPath,
         ResponseMode responseMode,
         AccountDtos.RoutingPolicySettings routingPolicy,
-        TierEntryFacts entryFacts
+        TierEntryFacts entryFacts,
+        boolean injectPrompt
     ) {
+        TierEntryFacts planFacts = entryFacts;
+        JsonNode sessionBody = null;
+        if (injectPrompt && promptInjector != null) {
+            // Plugins may add system-prompt sections; every inbound protocol is already in the chat shape here.
+            SystemPromptInjector.Injected injected = promptInjector.injectFor(clientRequest, responseMode.name(), entryPath,
+                principal.keyId(), exchange == null ? null : exchange.getRequest().getHeaders().getFirst(HttpHeaders.USER_AGENT));
+            if (injected.request() != clientRequest) {
+                // A conversation that names no session is told by what it begins with, and what a plugin adds is no part of that.
+                sessionBody = clientRequest;
+            }
+            clientRequest = injected.request();
+            // The relays of a Messages or Gemini request are not given this body but the one their converter made of the original.
+            planFacts = withRelayPrompts(entryFacts, injected);
+        }
         validateChatRequest(clientRequest);
         Instant start = Instant.now();
         String requestId = UUID.randomUUID().toString();
@@ -1073,7 +1115,7 @@ public class ProxyFacade {
             route,
             preferDeepSeekAccounts
         );
-        Mono<TierPlan> tierPlan = tierRuntime.planner().plan(tierPlanRequest(
+        Mono<TierPlan> tierPlan = planUnlessPlugin(upstreamModel, tierPlanRequest(
             principal,
             poolContext,
             requestedModel,
@@ -1088,9 +1130,10 @@ public class ProxyFacade {
         ).withSessionName(TierSessionKeys.named(sessionHint, codexSessionName(exchange, principal.keyId())))
             .withSelector(tierChoice.selector())
             .withEntry(tierEntry(responseMode))
-            .withEntryFacts(entryFacts));
+            .withEntryFacts(planFacts)
+            .withSessionBody(sessionBody));
 
-        return requireFastModeAllowed(fastMode).then(releasingTheFacts(tierPlan, entryFacts)).flatMap(plan -> {
+        return requireFastModeAllowed(fastMode).then(releasingTheFacts(tierPlan, planFacts)).flatMap(plan -> {
             if (plan.tiered()) {
                 return servedByTiers(plan, exchange, serveTieredChat(new TieredRequest(
                     plan,
@@ -1319,7 +1362,7 @@ public class ProxyFacade {
         return requireDeepSeekResponsesSupported(preferDeepSeekAccounts, upstreamModel)
             .then(requireFastModeAllowed(fastMode))
             .then(responseAffinity(previousResponseId, route))
-            .flatMap(responseAffinity -> tierRuntime.planner().plan(tierPlanRequest(
+            .flatMap(responseAffinity -> planUnlessPlugin(upstreamModel, tierPlanRequest(
                 principal,
                 poolContext,
                 requestedModel,
@@ -1477,7 +1520,9 @@ public class ProxyFacade {
         String keyId = principal.keyId();
         String model = request.path("model").asString(modelCatalog.defaultTargetModelId());
         // The suffix is decided by the vendor the model goes to, which the mapping may change.
+        // A plugin's model has no tiers: what follows an @ in its name is the plugin's to read, not another vendor's tier selector.
         TierSelectorParser.Stripped stripped = model.indexOf('@') < 0 || modelMappingService.hasAtSource(model, keyId)
+            || pluginVendorOf(model).isPresent()
             ? TierSelectorParser.Stripped.plain(model)
             : tierRuntime.planner().stripSelector(model, base -> {
                 String mapped = modelMappingService.apply(base, keyId);
@@ -1530,9 +1575,10 @@ public class ProxyFacade {
         UpstreamRoute route = routeFor(upstreamModel, responseMode);
         boolean preferDeepSeekAccounts = isDeepSeekRouteModel(route, upstreamModel);
         // GPT Responses also go to Codex seats for the models only Codex accounts serve.
-        boolean preferCodexAccounts = responseMode == ResponseMode.OPENAI_RESPONSES
+        // A plugin's model has no Codex seats, whatever its id says (an id with "codex" in it is not Codex-only): its pool is its own.
+        boolean preferCodexAccounts = pluginVendorOf(upstreamModel).isEmpty() && (responseMode == ResponseMode.OPENAI_RESPONSES
             ? preferCodexAccountsForResponses(route, preferDeepSeekAccounts, requestedModel, mappedModel, upstreamModel, exchange, routingPolicy)
-            : preferCodexAccounts(route, preferDeepSeekAccounts, upstreamModel, exchange, routingPolicy);
+            : preferCodexAccounts(route, preferDeepSeekAccounts, upstreamModel, exchange, routingPolicy));
         return new RouteFacts(requestedFastMode, upstreamModel, route, preferDeepSeekAccounts, preferCodexAccounts);
     }
 
@@ -1892,16 +1938,21 @@ public class ProxyFacade {
                             start
                         );
                         return accounting.then(Mono.defer(() -> {
+                            // A plugin keeps no chain: its answer is kept like a relay's (without an owner), and the next turn is
+                            // replayed from this node's copy whatever model it asks for.
+                            ProxyAccountEntity owner = AccountPlatforms.isPluginBound(account) ? null : account;
                             PreparedResponse response = stream
-                                ? prepareResponsesStreamResponse(responseRequest, upstreamRequest, mappedModel, result, account)
-                                : prepareResponsesJsonResponse(responseRequest, upstreamRequest, mappedModel, result, account);
+                                ? prepareResponsesStreamResponse(responseRequest, upstreamRequest, mappedModel, result, owner)
+                                : prepareResponsesJsonResponse(responseRequest, upstreamRequest, mappedModel, result, owner);
                             // A turn of a chain that no tier planned is the chain's all the same: a model of a vendor without tiers
                             // must not cut the chain's session (and what it holds) in two for the turns after it. Where no vendor has
                             // tiers there is no session to keep whole, and nothing is written.
                             if (tierRuntime.planner().tiersInUse()) {
                                 followChain(principal, response.responseId(), chainSession);
                             }
-                            return rememberResponseOwner(response, account).thenReturn(response.response());
+                            return owner == null
+                                ? Mono.just(response.response())
+                                : rememberResponseOwner(response, account).thenReturn(response.response());
                         }));
                     }
 
@@ -1981,6 +2032,14 @@ public class ProxyFacade {
         AccountDtos.RoutingPolicySettings routingPolicy
     ) {
         boolean isolateCodex = routingPolicy.isolateCodexPoolEnabled();
+        if (route == UpstreamRoute.OPENAI && poolContext != null) {
+            // The models of a plugin are served by the accounts that plugin serves, and by no other.
+            Optional<String> pluginVendor = pluginVendorOf(poolContext.upstreamModel());
+            if (pluginVendor.isPresent()) {
+                return accountPoolService.selectPluginVendorAccountForPool(
+                    pluginVendor.get(), poolContext.upstreamModel(), sessionHint, attemptedAccountIds, poolContext);
+            }
+        }
         if (preferDeepSeekAccounts) {
             return attemptedAccountIds == null || attemptedAccountIds.isEmpty()
                 ? accountPoolService.selectDeepSeekOpenAiAccountForPool(sessionHint, poolContext)
@@ -2189,7 +2248,10 @@ public class ProxyFacade {
         }
         List<String> excluded = mergedAccountIds(attemptedAccountIds, admissionRejectedAccountIds);
         Mono<ProxyAccountEntity> selection;
-        if (responseOwnerAccountId != null && route == UpstreamRoute.OPENAI) {
+        // A plugin's models are served by its own accounts only, so the owner of a chain that began on another model is not asked
+        // (and a plugin keeps no chain: the history is replayed from this node).
+        if (responseOwnerAccountId != null && route == UpstreamRoute.OPENAI
+            && !(poolContext != null && pluginVendorOf(poolContext.upstreamModel()).isPresent())) {
             selection = accountPoolService.selectOpenAiAccountByIdForPool(responseOwnerAccountId, poolContext);
             if (allowResponseOwnerFallback) {
                 selection = selection.onErrorResume(error -> isSubtypePoolUnavailable(error)
@@ -2666,13 +2728,13 @@ public class ProxyFacade {
             (result, selection) -> Mono.defer(() -> {
                 ProxyAccountEntity account = selection.account();
                 boolean byRelay = selection.dispatch().kind() != TierDispatch.Kind.NATIVE;
-                ProxyAccountEntity owner = byRelay ? null : account;
+                ProxyAccountEntity owner = byRelay || AccountPlatforms.isPluginBound(account) ? null : account;
                 PlatformCompletionResult answer = byRelay ? responsesAnswerOfRelay(result, run.responseRequest()) : result;
                 PreparedResponse response = run.stream()
                     ? prepareResponsesStreamResponse(run.responseRequest(), run.upstreamRequest(), run.upstreamModel(), answer, owner)
                     : prepareResponsesJsonResponse(run.responseRequest(), run.upstreamRequest(), run.upstreamModel(), answer, owner);
                 followTierToNextTurn(run, response.responseId());
-                return byRelay
+                return owner == null
                     ? Mono.just(response.response())
                     : rememberResponseOwner(response, account).thenReturn(response.response());
             }),
@@ -3381,6 +3443,12 @@ public class ProxyFacade {
         AccountDtos.RoutingPolicySettings routingPolicy,
         AccountPoolRequestContext poolContext
     ) {
+        if (route == UpstreamRoute.OPENAI && poolContext != null) {
+            Optional<String> pluginVendor = pluginVendorOf(poolContext.upstreamModel());
+            if (pluginVendor.isPresent()) {
+                return pluginVendors.accountFilter(pluginVendor.get(), poolContext.upstreamModel());
+            }
+        }
         if (route == UpstreamRoute.OPENAI && preferDeepSeekAccounts) {
             return AccountPlatforms::isDeepSeek;
         }
@@ -3388,7 +3456,8 @@ public class ProxyFacade {
             && poolContext != null
             && isOpenAiCompatibleModel(poolContext.upstreamModel())) {
             // The exclusive relay of another protocol is not part of this pool (design 7.5), so it is not tested for it either.
-            return account -> AccountPlatforms.isOpenAiCompatibleApiKey(account) && !accountPoolService.isExclusiveRelay(account);
+            // Nor are the accounts a plugin serves: they are not in it, and a request that was not theirs does not retest them.
+            return account -> AccountPlatforms.isGenericOpenAiCompatibleApiKey(account) && !accountPoolService.isExclusiveRelay(account);
         }
         if (preferCodexAccounts) {
             return AccountPlatforms::isCodex;
@@ -3410,6 +3479,9 @@ public class ProxyFacade {
         String mappedModel,
         String sessionHint
     ) {
+        if (!belongTogether(account, mappedModel)) {
+            return Mono.error(refusedToMeet());
+        }
         if (route == UpstreamRoute.OPENAI) {
             return openAiUpstreamClient.complete(account, request, mappedModel);
         }
@@ -3428,7 +3500,14 @@ public class ProxyFacade {
         String mappedModel,
         String sessionHint
     ) {
+        if (!belongTogether(account, mappedModel)) {
+            return Mono.error(refusedToMeet());
+        }
         if (route == UpstreamRoute.OPENAI) {
+            if (AccountPlatforms.isPluginBound(account)) {
+                // A plugin answers Chat Completions only. The Responses output is rendered from the result here, as it is for Kiro.
+                return openAiUpstreamClient.complete(account, openAiRequestAdapter.responsesToChat(request), mappedModel);
+            }
             return openAiUpstreamClient.completeResponses(account, request, mappedModel);
         }
         ObjectNode chat = openAiRequestAdapter.responsesToChat(request);
@@ -3446,7 +3525,42 @@ public class ProxyFacade {
             .onErrorResume(error -> Mono.just(new UpstreamCallOutcome(null, error)));
     }
 
+    /**
+     * The vendor of the plugin that owns the model, if one does: only its accounts can serve it, and none while the plugin is not
+     * running (the models stay in the catalog, and the prompt of a request for one must not go to any other account).
+     */
+    private Optional<String> pluginVendorOf(String model) {
+        return pluginVendors == null ? Optional.empty() : pluginVendors.vendorOf(model);
+    }
+
+    /**
+     * The tier plan of a request, unless its model is a plugin's: that is never planned over tiers, whatever the tiers say or the
+     * name looks like (an {@code openai/} in front of it makes the planner take it for OpenAI's, and a tier configuration kept
+     * for its vendor would plan it over relays). Only the plugin's own accounts can serve it, and they are in no tier.
+     */
+    private Mono<TierPlan> planUnlessPlugin(String upstreamModel, TierPlanRequest request) {
+        return pluginVendorOf(upstreamModel).isPresent() ? Mono.just(TierPlan.UNTIERED) : tierRuntime.planner().plan(request);
+    }
+
+    /**
+     * Whether {@code account} and {@code model} may meet: an account a plugin serves is sent the models of a plugin and no
+     * others, and the models of a plugin go to accounts a plugin serves and no others. Whatever routed them to each other (a
+     * route chosen before the account cache was loaded, a tier, a fault elsewhere), the request is not sent when they do not.
+     */
+    private boolean belongTogether(ProxyAccountEntity account, String model) {
+        return AccountPlatforms.isPluginBound(account) == pluginVendorOf(model).isPresent();
+    }
+
+    /** What a request fails with when it was about to be sent to an account that does not belong with its model: it was not sent, and the plugin is unavailable. */
+    private static tech.starryapi.egress.EgressException refusedToMeet() {
+        return tech.starryapi.egress.EgressException.notSent(tech.starryapi.egress.EgressFailure.PLUGIN_UPSTREAM_UNAVAILABLE, null);
+    }
+
     private UpstreamRoute routeFor(String model, ResponseMode responseMode) {
+        // Whichever endpoint the request came in by (the Messages endpoint sends every other model to the Anthropic route).
+        if (pluginVendorOf(model).isPresent()) {
+            return UpstreamRoute.OPENAI;
+        }
         String normalized = routeModel(model);
         if (normalized.startsWith("anthropic/") || normalized.startsWith("anthropic-compatible/")) {
             return UpstreamRoute.ANTHROPIC;
@@ -4095,6 +4209,10 @@ public class ProxyFacade {
                 yield new ApiException(status, "UPSTREAM_ERROR", message).initCause(upstream);
             }
             // Keep the egress failure as the cause: whether the request was sent decides how it is billed.
+            // A plugin that is not running is a service that is not available (it can be started again), not a bad gateway.
+            case tech.starryapi.egress.EgressException egress
+                when egress.failure() == tech.starryapi.egress.EgressFailure.PLUGIN_UPSTREAM_UNAVAILABLE ->
+                new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "UPSTREAM_ERROR", safeFailureMessage(egress)).initCause(egress);
             case tech.starryapi.egress.EgressException egress ->
                 new ApiException(HttpStatus.BAD_GATEWAY, "UPSTREAM_ERROR", safeFailureMessage(egress)).initCause(egress);
             default -> new ApiException(HttpStatus.BAD_GATEWAY, "UPSTREAM_ERROR", safeFailureMessage(failure)).initCause(failure);

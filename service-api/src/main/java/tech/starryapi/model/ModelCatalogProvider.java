@@ -19,6 +19,15 @@ public interface ModelCatalogProvider {
 
     List<ModelDtos.ModelSpec> models();
 
+    /**
+     * Every model the catalog manages, the ones an administrator switched off as well as {@link #models()}, which lists the
+     * enabled ones only. A model that is switched off is still one of its provider's, and whose it is matters to routing. The
+     * default lists none: a catalog that does not say has no model that is switched off.
+     */
+    default List<ModelDtos.ManagedModelResponse> managedModels() {
+        return List.of();
+    }
+
     Optional<String> targetFor(String modelId);
 
     default String defaultTargetModelId() {

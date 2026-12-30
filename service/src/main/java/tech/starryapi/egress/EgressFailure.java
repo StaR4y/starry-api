@@ -33,7 +33,11 @@ public enum EgressFailure {
     TLS_COMPONENT_REJECTED("The TLS component rejected the request before forwarding it. Check the bridge key."),
     TLS_COMPONENT_FAILED("The TLS component could not complete the forwarded request."),
     PROXY_TRANSPORT_FAILED("The connection through the selected proxy failed after the request may have been sent."),
-    PROXY_ROUTE_SUSPENDED("The selected proxy failed to connect repeatedly; its requests use other accounts for a few seconds before it is tried again.");
+    PROXY_ROUTE_SUSPENDED("The selected proxy failed to connect repeatedly; its requests use other accounts for a few seconds before it is tried again."),
+    // Accounts whose Base URL is plugin://<owner>/...: the plugin answers them, nothing goes over the network. The texts say
+    // nothing of the plugin's own failure, which can hold the words of the remote service it talks to.
+    PLUGIN_UPSTREAM_UNAVAILABLE("The plugin that serves this account is not running."),
+    PLUGIN_UPSTREAM_FAILED("The plugin that serves this account could not complete the request.");
 
     private final String message;
 

@@ -17,6 +17,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import tech.starryapi.account.ModelPoolKey;
@@ -27,6 +28,7 @@ import tech.starryapi.account.allocation.AccountAllocationCategory;
 import tech.starryapi.common.ApiException;
 import tech.starryapi.common.Hashing;
 import tech.starryapi.model.ModelCatalogProvider;
+import tech.starryapi.proxy.PluginVendorRouting;
 import tech.starryapi.proxy.tier.TierSelectorParser;
 import tech.starryapi.sourcetier.SourceTierDtos.Warning;
 import tech.starryapi.sourcetier.SourceTierRuntimeInfo.PairStatus;
@@ -81,10 +83,22 @@ public class SourceTierValidator {
     private final ModelPoolKeyResolver resolver;
     private final SourceTierRuntimeInfo runtime;
 
+    /** Says which providers a plugin serves; a validator built by hand knows none. */
+    private volatile PluginVendorRouting pluginVendors;
+
     public SourceTierValidator(ModelCatalogProvider catalog, ModelPoolKeyResolver resolver, SourceTierRuntimeInfo runtime) {
         this.catalog = catalog;
         this.resolver = resolver;
         this.runtime = runtime;
+    }
+
+    /**
+     * The vendors a plugin serves are left out of {@link #catalogVendors}: a plugin's models are never planned over tiers (only its
+     * own accounts can serve them), so a tier configuration kept for its vendor would only look as if it did something.
+     */
+    @Autowired(required = false)
+    void hidePluginVendorsOf(PluginVendorRouting routing) {
+        this.pluginVendors = routing;
     }
 
     /**
@@ -103,10 +117,17 @@ public class SourceTierValidator {
 
     // ---- vendors ----
 
-    /** The vendors of the model catalog (the lower-case provider slug the router uses) with their display names. */
+    /**
+     * The vendors of the model catalog (the lower-case provider slug the router uses) with their display names, but for the ones a
+     * plugin serves, running or not.
+     */
     Map<String, String> catalogVendors() {
         Map<String, String> found = new TreeMap<>();
+        PluginVendorRouting plugins = pluginVendors;
         for (ModelPoolKey pool : resolver.knownPools()) {
+            if (plugins != null && plugins.isPluginProvider(pool.providerLabel())) {
+                continue;
+            }
             found.putIfAbsent(pool.provider(), pool.providerLabel());
         }
         Map<String, String> ordered = new LinkedHashMap<>();

@@ -22,6 +22,8 @@ public class ApiKeyEntity {
     private String billingSource = "BALANCE";
     /** The source pool the owner prefers when a request names none; {@code auto} leaves the choice to the gateway. */
     private String tierPreference = "auto";
+    /** Optional JSON array of allowed model IDs within {@code modelProvider}; null means all models of the provider. */
+    private String allowedModels;
     private BigDecimal reservedCredits = BigDecimal.ZERO;
     private BigDecimal billingMinimumCredits;
     private Long totalRequests;
@@ -112,6 +114,8 @@ public class ApiKeyEntity {
     public void setBillingSource(String billingSource) { this.billingSource = billingSource; }
     public String getTierPreference() { return tierPreference; }
     public void setTierPreference(String tierPreference) { this.tierPreference = tierPreference; }
+    public String getAllowedModels() { return allowedModels; }
+    public void setAllowedModels(String allowedModels) { this.allowedModels = allowedModels; }
     public BigDecimal getReservedCredits() { return reservedCredits; }
     public void setReservedCredits(BigDecimal reservedCredits) { this.reservedCredits = reservedCredits; }
 

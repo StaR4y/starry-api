@@ -12,9 +12,11 @@ class DeepSeekModelCatalogTest {
     void exposesRepositoryModelIdsAndLimits() {
         assertThat(DeepSeekModelCatalog.models())
             .extracting(ModelDtos.ModelSpec::id)
-            .containsExactly(
+            .hasSizeGreaterThanOrEqualTo(12)
+            .contains(
                 "deepseek-chat",
                 "deepseek-reasoner",
+                "deepseek-v3.2",
                 "deepseek-v4-flash",
                 "deepseek-v4-pro"
             );

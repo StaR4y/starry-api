@@ -114,6 +114,72 @@ class AccountPlatformsTest {
         assertThat(AccountPlatforms.isDeepSeek(anthropic)).isFalse();
     }
 
+    @Test
+    void anAccountIsPluginBoundWhenItsBaseUrlIsAPluginUrlInAnyCaseAndNoOtherAccountIs() {
+        for (String baseUrl : new String[] {"plugin://workbuddy/wb-1/v1", "PLUGIN://workbuddy/wb-1/v1", "Plugin://x/y",
+            "  plugin://workbuddy/wb-1/v1", "plugin://workbuddy"}) {
+            assertThat(AccountPlatforms.isPluginBound(accountWithBaseUrl(baseUrl))).as(baseUrl).isTrue();
+            assertThat(AccountPlatforms.isPluginBaseUrl(baseUrl)).as(baseUrl).isTrue();
+        }
+        for (String baseUrl : new String[] {null, "", "   ", "https://api.example.com/v1", "http://plugin://x", "plugin:/x/y", "plugin:x",
+            "pluginx://x/y", "plugins://x/y", "xplugin://x/y", "https://example.com/plugin://x", "plugin//x", "plugin:"}) {
+            assertThat(AccountPlatforms.isPluginBound(accountWithBaseUrl(baseUrl))).as(String.valueOf(baseUrl)).isFalse();
+            assertThat(AccountPlatforms.isPluginBaseUrl(baseUrl)).as(String.valueOf(baseUrl)).isFalse();
+        }
+        assertThat(AccountPlatforms.isPluginBound(null)).isFalse();
+    }
+
+    @Test
+    void thePluginOfAPluginUrlIsItsHostPartInLowerCase() {
+        assertThat(AccountPlatforms.pluginOwner("plugin://workbuddy/wb-1/v1")).isEqualTo("workbuddy");
+        assertThat(AccountPlatforms.pluginOwner("PLUGIN://WorkBuddy/wb-1")).isEqualTo("workbuddy");
+        assertThat(AccountPlatforms.pluginOwner(" plugin://prompt-inject")).isEqualTo("prompt-inject");
+        assertThat(AccountPlatforms.pluginOwner("plugin://workbuddy?x=1")).isEqualTo("workbuddy");
+        assertThat(AccountPlatforms.pluginOwner("plugin:///wb-1/v1")).as("no owner named").isNull();
+        assertThat(AccountPlatforms.pluginOwner("https://workbuddy/wb-1")).isNull();
+        assertThat(AccountPlatforms.pluginOwner(null)).isNull();
+        assertThat(AccountPlatforms.pluginOwner("")).isNull();
+    }
+
+    @Test
+    void aPluginBoundAccountIsStillACompatibleKeyButNotAGenericOne() {
+        ProxyAccountEntity plugin = accountWithBaseUrl("plugin://workbuddy/wb-1/v1");
+        plugin.setProvider("WorkBuddy");
+        ProxyAccountEntity relay = accountWithBaseUrl("https://relay.example/v1");
+        relay.setProvider("WorkBuddy");
+        ProxyAccountEntity legacy = accountWithBaseUrl("plugin://workbuddy/wb-2/v1");
+        legacy.setProvider(AccountPlatforms.OPENAI_COMPATIBLE_PROVIDER);
+
+        assertThat(AccountPlatforms.isOpenAiCompatibleApiKey(plugin)).as("account tests and the like still see it").isTrue();
+        assertThat(AccountPlatforms.isGenericOpenAiCompatibleApiKey(plugin)).isFalse();
+        assertThat(AccountPlatforms.isOpenAiCompatibleApiKey(legacy)).isTrue();
+        assertThat(AccountPlatforms.isGenericOpenAiCompatibleApiKey(legacy)).isFalse();
+        assertThat(AccountPlatforms.isOpenAiCompatibleApiKey(relay)).isTrue();
+        assertThat(AccountPlatforms.isGenericOpenAiCompatibleApiKey(relay)).as("same vendor, reached over the network").isTrue();
+        assertThat(AccountPlatforms.isGenericOpenAiCompatibleApiKey(null)).isFalse();
+        // Nothing else about it changes: it is not an official key, not DeepSeek, not a Kiro account.
+        assertThat(AccountPlatforms.isOfficialOpenAiApiKey(plugin)).isFalse();
+        assertThat(AccountPlatforms.isDeepSeek(plugin)).isFalse();
+        assertThat(AccountPlatforms.isKiroCompatible(plugin)).isFalse();
+        assertThat(AccountPlatforms.isOpenAi(plugin)).isTrue();
+    }
+
+    @Test
+    void aPluginUrlIsAcceptedAsTheBaseUrlOfACustomVendorAccountAsItIs() {
+        String baseUrl = "plugin://workbuddy/wb-1/v1";
+
+        assertThat(AccountPlatforms.normalizeProvider("WorkBuddy", "api-key")).isEqualTo("WorkBuddy");
+        assertThat(AccountPlatforms.normalizeAuthMethod("api-key", "WorkBuddy")).isEqualTo("api-key");
+        assertThat(AccountPlatforms.requiresExplicitBaseUrl("WorkBuddy", "api-key")).isTrue();
+        assertThat(AccountPlatforms.defaultBaseUrl("WorkBuddy", "api-key", baseUrl)).isEqualTo(baseUrl);
+    }
+
+    private ProxyAccountEntity accountWithBaseUrl(String baseUrl) {
+        ProxyAccountEntity account = account(AccountPlatforms.OPENAI_COMPATIBLE_PROVIDER, AccountPlatforms.OPENAI_API_KEY_AUTH);
+        account.setBaseUrl(baseUrl);
+        return account;
+    }
+
     private ProxyAccountEntity account(String provider, String authMethod) {
         ProxyAccountEntity account = new ProxyAccountEntity();
         account.setProvider(provider);

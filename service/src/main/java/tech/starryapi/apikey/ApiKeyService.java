@@ -2,6 +2,12 @@ package tech.starryapi.apikey;
 
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import org.springframework.data.r2dbc.core.R2dbcEntityTemplate;
 import org.springframework.http.HttpHeaders;
@@ -24,6 +30,7 @@ public class ApiKeyService {
     private static final java.util.regex.Pattern PROVIDER_NAME = java.util.regex.Pattern.compile("[A-Za-z0-9._ -]+");
     private static final String KEY_PREFIX = "sk-";
     private static final String ADMIN_ROLE = "ADMIN";
+    private static final int MAX_ALLOWED_MODELS = 200;
     /** What a reservation is leased for when it is made (reserve_api_usage), and the least a dispatch renews it to. */
     private static final Duration BASE_LEASE = Duration.ofMinutes(15);
     private static final Duration LEASE_SLACK = Duration.ofSeconds(60);
@@ -47,6 +54,8 @@ public class ApiKeyService {
 
     public Mono<ApiKeyDtos.CreatedApiKeyResponse> create(AdminPrincipal principal, ApiKeyDtos.CreateApiKeyRequest request) {
         String key = KEY_PREFIX + Hashing.randomToken(32);
+        String modelProvider = normalizeModelProvider(request.modelProvider());
+        List<String> allowedModels = normalizeAllowedModels(request.allowedModels(), modelProvider);
         ApiKeyEntity entity = new ApiKeyEntity();
         entity.setKeyId(Hashing.shortUuid());
         entity.setUserId(principal.userId());
@@ -56,9 +65,10 @@ public class ApiKeyService {
         entity.setKeyPrefix(key.substring(0, Math.min(18, key.length())));
         entity.setEnabled(true);
         entity.setCreditsLimit(request.creditsLimit());
-        entity.setModelProvider(normalizeModelProvider(request.modelProvider()));
+        entity.setModelProvider(modelProvider);
         entity.setBillingSource(normalizeBillingSource(request.billingSource()));
         entity.setTierPreference(normalizeTierPreference(request.tierPreference()));
+        entity.setAllowedModels(ApiKeyMapper.serializeAllowedModels(allowedModels));
         entity.setBillingMinimumCredits(BigDecimal.ZERO);
         entity.setTotalRequests(0L);
         entity.setTotalCredits(BigDecimal.ZERO);
@@ -76,11 +86,48 @@ public class ApiKeyService {
                 saved.getModelProvider(),
                 saved.getBillingSource(),
                 saved.getCreatedAt(),
-                ApiKeyMapper.tierPreference(saved.getTierPreference())
+                ApiKeyMapper.tierPreference(saved.getTierPreference()),
+                allowedModels.isEmpty() ? null : allowedModels
             ));
     }
 
     public Mono<ApiKeyEntity> update(AdminPrincipal principal, String keyId, ApiKeyDtos.UpdateApiKeyRequest request) {
+        String normalizedProvider = request.modelProvider() == null ? null : normalizeModelProvider(request.modelProvider());
+        boolean setAllowedModels = request.allowedModels() != null;
+        if (setAllowedModels && !request.allowedModels().isEmpty() && normalizedProvider == null) {
+            Mono<ApiKeyEntity> own = isAdmin(principal)
+                ? repository.findByKeyId(keyId)
+                : repository.findByKeyIdAndUserId(keyId, principal.userId());
+            return own.switchIfEmpty(keyNotFound())
+                .flatMap(existing -> {
+                    String existingProvider = existing.getModelProvider();
+                    if (existingProvider == null || existingProvider.isBlank() || "*".equals(existingProvider)) {
+                        return Mono.error(new ApiException(
+                            HttpStatus.BAD_REQUEST,
+                            "API_KEY_ALLOWED_MODELS_INVALID",
+                            "Restricting allowed models requires a key tied to one model provider; choose the provider first"
+                        ));
+                    }
+                    List<String> validated = normalizeAllowedModels(request.allowedModels(), existingProvider);
+                    return executeUpdate(principal, keyId, request, null, true,
+                        ApiKeyMapper.serializeAllowedModels(validated), existingProvider);
+                });
+        }
+        String serializedAllowed = setAllowedModels
+            ? ApiKeyMapper.serializeAllowedModels(normalizeAllowedModels(request.allowedModels(), normalizedProvider))
+            : null;
+        return executeUpdate(principal, keyId, request, normalizedProvider, setAllowedModels, serializedAllowed, null);
+    }
+
+    private Mono<ApiKeyEntity> executeUpdate(
+        AdminPrincipal principal,
+        String keyId,
+        ApiKeyDtos.UpdateApiKeyRequest request,
+        String normalizedProvider,
+        boolean setAllowedModels,
+        String serializedAllowedModels,
+        String expectedProvider
+    ) {
         String sql = """
             UPDATE api_keys
             SET name = CASE WHEN :setName THEN :name ELSE name END,
@@ -93,10 +140,16 @@ public class ApiKeyService {
                     WHEN :setModelProvider AND lower(model_provider) IS DISTINCT FROM lower(:modelProvider) THEN 'auto'
                     ELSE tier_preference
                 END,
+                allowed_models = CASE
+                    WHEN :setAllowedModels THEN :allowedModels
+                    WHEN :setModelProvider AND lower(model_provider) IS DISTINCT FROM lower(:modelProvider) THEN NULL
+                    ELSE allowed_models
+                END,
                 updated_at = clock_timestamp()
             WHERE key_id = :keyId
               AND (:isAdmin OR user_id = :userId)
               AND (NOT :requireProvider OR model_provider <> '*')
+              AND (NOT :checkExpectedProvider OR (lower(model_provider) = lower(:expectedProvider) AND model_provider <> '*'))
             RETURNING *
             """;
         // A preference names a pool of one vendor, so the key has to be tied to one provider (design 6.1): the request
@@ -105,34 +158,43 @@ public class ApiKeyService {
         // clears it (the right-hand sides of an UPDATE read the old row), since a name or a level that meant a pool of the
         // one vendor would otherwise start to pin the key to whatever the other happens to have under it.
         String tierPreference = normalizeTierPreference(request.tierPreference());
-        boolean requireProvider = request.tierPreference() != null && !"auto".equals(tierPreference) && request.modelProvider() == null;
+        boolean requireProvider = request.tierPreference() != null && !"auto".equals(tierPreference) && normalizedProvider == null;
+        boolean checkExpectedProvider = expectedProvider != null && !expectedProvider.isBlank();
         GenericExecuteSpec spec = template.getDatabaseClient().sql(sql)
             .bind("setName", request.name() != null)
             .bind("setEnabled", request.enabled() != null)
             .bind("setCreditsLimit", request.creditsLimit() != null)
             .bind("clearCreditsLimit", Boolean.TRUE.equals(request.clearCreditsLimit()))
-            .bind("setModelProvider", request.modelProvider() != null)
+            .bind("setModelProvider", normalizedProvider != null)
             .bind("setBillingSource", request.billingSource() != null)
             .bind("billingSource", normalizeBillingSource(request.billingSource()))
             .bind("setTierPreference", request.tierPreference() != null)
             .bind("tierPreference", tierPreference)
+            .bind("setAllowedModels", setAllowedModels)
             .bind("requireProvider", requireProvider)
+            .bind("checkExpectedProvider", checkExpectedProvider)
             .bind("keyId", keyId)
             .bind("isAdmin", isAdmin(principal))
             .bind("userId", principal.userId());
         spec = bindNullable(spec, "name", request.name(), String.class);
         spec = bindNullable(spec, "enabled", request.enabled(), Boolean.class);
         spec = bindNullable(spec, "creditsLimit", request.creditsLimit(), BigDecimal.class);
-        spec = bindNullable(
-            spec,
-            "modelProvider",
-            request.modelProvider() == null ? null : normalizeModelProvider(request.modelProvider()),
-            String.class
-        );
+        spec = bindNullable(spec, "modelProvider", normalizedProvider, String.class);
+        spec = bindNullable(spec, "allowedModels", serializedAllowedModels, String.class);
+        spec = bindNullable(spec, "expectedProvider", checkExpectedProvider ? expectedProvider : null, String.class);
         return spec
             .map((row, metadata) -> template.getConverter().read(ApiKeyEntity.class, row, metadata))
             .one()
-            .switchIfEmpty(Mono.defer(() -> requireProvider ? notUpdatedForWantOfProvider(principal, keyId) : keyNotFound()))
+            .switchIfEmpty(Mono.defer(() -> {
+                if (checkExpectedProvider) {
+                    return Mono.error(new ApiException(
+                        HttpStatus.CONFLICT,
+                        "API_KEY_CONCURRENT_MODIFICATION",
+                        "API key provider changed concurrently; retry with the current provider"
+                    ));
+                }
+                return requireProvider ? notUpdatedForWantOfProvider(principal, keyId) : keyNotFound();
+            }))
             .onErrorMap(ApiKeyService::mapBillingConstraint);
     }
 
@@ -216,9 +278,44 @@ public class ApiKeyService {
                             entity.getModelProvider(),
                             user.hasActiveSubscription(),
                             entity.getBillingSource(),
-                            entity.getTierPreference()
+                            entity.getTierPreference(),
+                            ApiKeyMapper.parseAllowedModels(entity.getAllowedModels())
                         ));
                     });
+            });
+    }
+
+    /**
+     * Authenticates a proxy API key for {@code GET /v1/models} without rejecting keys whose credits limit is exhausted,
+     * so clients can still inspect which models the key is scoped to while invalid/disabled keys still get 401.
+     */
+    public Mono<ApiKeyPrincipal> authenticateForModelListing(ServerWebExchange exchange) {
+        Optional<String> key = extractKey(exchange);
+        if (key.isEmpty()) {
+            return Mono.error(new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Missing API key"));
+        }
+        return repository.findByKeyHash(Hashing.sha256(key.get()))
+            .switchIfEmpty(Mono.error(() -> new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Invalid API key")))
+            .flatMap(entity -> {
+                if (Boolean.FALSE.equals(entity.getEnabled())) {
+                    return Mono.error(new ApiException(HttpStatus.UNAUTHORIZED, "API_KEY_DISABLED", "API key is disabled"));
+                }
+                BigDecimal totalCredits = nonNegative(entity.getTotalCredits());
+                return userBillingState(entity.getUserId(), entity.getModelProvider())
+                    .map(user -> new ApiKeyPrincipal(
+                        entity.getKeyId(),
+                        entity.getUserId(),
+                        user.role(),
+                        entity.getName(),
+                        entity.getCreditsLimit(),
+                        totalCredits,
+                        user.balance(),
+                        entity.getModelProvider(),
+                        user.hasActiveSubscription(),
+                        entity.getBillingSource(),
+                        entity.getTierPreference(),
+                        ApiKeyMapper.parseAllowedModels(entity.getAllowedModels())
+                    ));
             });
     }
 
@@ -473,6 +570,50 @@ public class ApiKeyService {
             ));
     }
 
+    /** Validates optional per-key allowed model IDs against the enabled catalog for {@code modelProvider}. */
+    private List<String> normalizeAllowedModels(List<String> requested, String modelProvider) {
+        if (requested == null || requested.isEmpty()) {
+            return List.of();
+        }
+        if (requested.size() > MAX_ALLOWED_MODELS) {
+            throw new ApiException(
+                HttpStatus.BAD_REQUEST,
+                "API_KEY_ALLOWED_MODELS_INVALID",
+                "An API key can specify at most " + MAX_ALLOWED_MODELS + " allowed models"
+            );
+        }
+        Map<String, String> catalogIdsByLower = new LinkedHashMap<>();
+        for (var spec : modelCatalog.models()) {
+            if (PlatformModelCatalogSupport.sameCatalogProvider(modelProvider, spec.provider())) {
+                catalogIdsByLower.putIfAbsent(spec.id().trim().toLowerCase(Locale.ROOT), spec.id());
+            }
+        }
+        LinkedHashSet<String> normalized = new LinkedHashSet<>();
+        for (String raw : requested) {
+            if (raw == null || raw.isBlank()) {
+                throw new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "API_KEY_ALLOWED_MODELS_INVALID",
+                    "Allowed models must not contain blank entries"
+                );
+            }
+            String key = raw.trim().toLowerCase(Locale.ROOT);
+            if (key.startsWith("starry/")) {
+                key = key.substring("starry/".length());
+            }
+            String canonicalId = catalogIdsByLower.get(key);
+            if (canonicalId == null) {
+                throw new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "API_KEY_ALLOWED_MODELS_INVALID",
+                    "Model '" + raw.trim() + "' is not an enabled model in provider " + modelProvider
+                );
+            }
+            normalized.add(canonicalId);
+        }
+        return List.copyOf(new ArrayList<>(normalized));
+    }
+
     private String normalizeBillingSource(String source) {
         String value = source == null ? "BALANCE" : source.trim().toUpperCase(java.util.Locale.ROOT);
         if (!java.util.Set.of("BALANCE", "CODING_PLAN").contains(value)) {
@@ -560,9 +701,16 @@ public class ApiKeyService {
         if (xApiKey != null && !xApiKey.isBlank()) {
             return Optional.of(xApiKey.trim());
         }
+        String googKey = exchange.getRequest().getHeaders().getFirst("x-goog-api-key");
+        if (googKey != null && !googKey.isBlank()) {
+            return Optional.of(googKey.trim());
+        }
         String authorization = exchange.getRequest().getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
-        if (authorization != null && authorization.startsWith("Bearer ")) {
-            return Optional.of(authorization.substring("Bearer ".length()).trim());
+        if (authorization != null && authorization.length() >= 7 && authorization.regionMatches(true, 0, "Bearer ", 0, 7)) {
+            String token = authorization.substring(7).trim();
+            if (!token.isEmpty()) {
+                return Optional.of(token);
+            }
         }
         return Optional.empty();
     }

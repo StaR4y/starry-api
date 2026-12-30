@@ -266,6 +266,53 @@ class TierPlannerXpTest {
     }
 
     @Test
+    void theTextPluginsAddToThePromptCountsInTheWindowOfARelayAndInWhetherOneThatIsOutOfServiceCouldServe() {
+        Member member = relayMember();
+        TierPlanRequest plain = messagesWithTheConverter(CLAUDE_CODE);
+        // What a plugin adds to the prompt is put into the body of the relay (after the sanitizer and the canonicalizer) by the
+        // injection the facts carry; here it is 4 KiB of system prompt.
+        TierPlanRequest withText = plain.withEntryFacts(plain.entryFacts().withPromptInjection(
+            body -> withSystemText(body, "Operating notes. ".repeat(250))));
+        configure(ownerConfiguration(member, List.of(mapping(member, "claude-sonnet-4.5", "relay-sonnet", 200_000, true)),
+            gate("MESSAGES", "ON")));
+        long without = plan(offering(Status.VERIFIED), plain).levels().get(0).relay("relay-1").orElseThrow().estimatedInput();
+        Relay carrying = plan(offering(Status.VERIFIED), withText).levels().get(0).relay("relay-1").orElseThrow();
+        assertThat(carrying.estimatedInput()).as("the estimate is of the body that carries the text").isGreaterThan(without + 900);
+        assertThat(carrying.inputBound()).isEqualTo(RequestBounds.xpInputTokens(carrying.dispatch().wireBody(), 8192));
+        assertThat(carrying.dispatch().wireBody().path("messages").path(0).path("content").asString())
+            .startsWith("You are Claude Code.\n\nOperating notes.");
+
+        // A window that holds the request as the client sent it and not the text: in service, the relay is left out for the window...
+        int window = (int) without + 100;
+        configure(ownerConfiguration(member, List.of(mapping(member, "claude-sonnet-4.5", "relay-sonnet", window, true)),
+            gate("MESSAGES", "ON")));
+        assertThat(servedByRelay(plan(offering(Status.VERIFIED), plain))).isTrue();
+        TierPlan left = plan(offering(Status.VERIFIED), withText);
+        assertThat(left.xpSkips()).extracting(XpSkip::reason).containsExactly(XpSkip.Reason.CONTEXT);
+        assertThat(servedByRelay(left)).isFalse();
+
+        // ...and out of service, a hint for the tier of the relay is kept (the answer is that the tier cannot serve for now) for the
+        // request the relay could serve when it is back, and dropped, for Kiro to serve, for the one it could not: the question
+        // whether it could is asked of the same body, the text in it.
+        cached.remove(relay);
+        usable.remove(relay);
+        switchedOff.add(relay);
+        TierPlan kept = plan(offering(Status.VERIFIED), plain.withSelector(TierSelectorParser.fromHeader("relay")));
+        assertThat(kept.pinned()).isTrue();
+        assertThat(kept.levels()).extracting(Level::tierId).containsExactly("relay");
+        TierPlan dropped = plan(offering(Status.VERIFIED), withText.withSelector(TierSelectorParser.fromHeader("relay")));
+        assertThat(dropped.pinned()).isFalse();
+        assertThat(dropped.levels()).extracting(Level::tierId).containsExactly("kiro");
+    }
+
+    private static ObjectNode withSystemText(ObjectNode body, String text) {
+        ObjectNode copy = body.deepCopy();
+        ObjectNode system = (ObjectNode) copy.withArray("messages").get(0);
+        system.put("content", system.path("content").asString("") + "\n\n" + text);
+        return copy;
+    }
+
+    @Test
     void aRelayWhosePairIsNotOpenToTheKeyIsNotOneToTestForTheRequest() {
         cached.remove(relay);
         usable.remove(relay);

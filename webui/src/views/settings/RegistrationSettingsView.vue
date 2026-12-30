@@ -8,6 +8,7 @@
   import PageSection from '@/components/PageSection.vue';
   import { usersApi } from '@/api';
   import type { InviteCode } from '@/types/api';
+  import { copyText } from '@/utils/clipboard';
   import { formatDateTime, formatNumber } from '@/utils/format';
 
   type InviteCodeTagType = 'success' | 'warning' | 'info' | 'primary' | 'danger';
@@ -86,7 +87,7 @@
 
   async function copy(text: string) {
     try {
-      await navigator.clipboard.writeText(text);
+      await copyText(text);
       ElMessage.success(t('已复制'));
     } catch {
       ElMessage.warning(t('请手动复制'));

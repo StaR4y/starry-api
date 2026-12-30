@@ -6,6 +6,7 @@
   import PageSection from '@/components/PageSection.vue';
   import { adminCodingPlanApi, adminPaymentApi } from '@/api';
   import type { CodingPlan, RedemptionCode } from '@/types/api';
+  import { copyText } from '@/utils/clipboard';
   import { formatDateTime, formatNumber } from '@/utils/format';
   import { credits } from './codingPlanDisplay';
 
@@ -115,7 +116,7 @@
 
   async function copy(value: string, toast = true) {
     try {
-      await navigator.clipboard.writeText(value);
+      await copyText(value);
       if (toast) ElMessage.success(t('已复制'));
     } catch {
       if (toast) ElMessage.warning(t('请手动复制'));

@@ -155,6 +155,7 @@ curl -fsSL https://raw.githubusercontent.com/StaR4y/starry-api/main/scripts/inst
 1. 保留原来的 `.env` 和 `data/`，用同样的容器名切换到镜像。
 2. 新版本健康之后，旧文件移到 `legacy-jar-deployment.<时间>/`，确认没问题后可以自己删除。
 3. 新版本起不来时，回到原来的 jar 部署，文件和启动方式都和之前一样。
+4. `.env` 里还有旧脚本写入的 `JAVA_OPTS=-XX:MaxRAMPercentage=75.0` 时，结束时会提醒你。它会覆盖新的默认值，让服务一直占着高峰时的内存。删掉这一行，再执行 `sudo docker compose up -d`。
 
 ## Docker Compose
 
@@ -261,7 +262,8 @@ sudo env STARRY_VERSION=v1.2.3 PULL_IMAGE=false REPO_RAW_BASE=https://你的镜�
 
 - 数据库和 schema 的名字固定是 `starry_api`；Flyway 用 `starry_api_migration` 角色迁移，应用日常用 `starry_api` 角色。
 - `starry_api_bootstrap` 是 PostgreSQL 的超级用户，只用于集群归属和数据库层面的应急恢复，**服务从不使用它**，也**不会**暴露在 Compose 内部网络之外。请单独保管并审计它的密码。
-- 默认的数据库参数假定**至少 2 GiB 可用内存**和 SSD。每个服务副本的 `POSTGRES_POOL_MAX_SIZE` 加起来要小于 `POSTGRES_MAX_CONNECTIONS`，并为迁移、维护、监控、运维连接留出余量。
+- 默认的数据库参数假定内存**多于 2 GB** 并使用 SSD。内存 2 GB 及以下时，安装脚本在新装时往 `.env` 里写入 `POSTGRES_SHARED_BUFFERS=128MB` 和 `POSTGRES_POOL_MAX_SIZE=10`；已经在运行的服务器自己加上这两行，再执行 `sudo docker compose up -d`。
+- 每个服务副本的 `POSTGRES_POOL_MAX_SIZE` 加起来要小于 `POSTGRES_MAX_CONNECTIONS`，并为迁移、维护、监控、运维连接留出余量。
 - ⚠️ **公开服务绝对不要把 `STARRY_ALLOW_ANONYMOUS_PROXY` 设成 `true`**，那样不需要 API Key 就能调代理。
 - ⚠️ **集群一旦初始化（出现 `data/postgresql/PG_VERSION`），安装脚本就拒绝再生成新密码**，因为光改 `.env` 并不能改变已初始化集群里的角色密码。要轮换密码，先在 PostgreSQL 里改角色密码，再手动改 `.env`。唯一的自动例外：首次部署失败回滚时保留下来的 `.env.postgresql-retry`，此时 `FORCE_ENV=true` 会重新启用那份凭据，而不是生成新的。
 

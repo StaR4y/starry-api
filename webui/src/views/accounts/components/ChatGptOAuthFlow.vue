@@ -17,6 +17,7 @@
     ChatGptOAuthStartResult,
     ChatGptOAuthStatusResult,
   } from '@/types/api';
+  import { copyText } from '@/utils/clipboard';
   import { ApiError } from '@/utils/http';
   import ChatGptPrerequisite from './account-form/ChatGptPrerequisite.vue';
   import { emptyProxyLabel, proxyErrorMessage } from './account-form/chatGptProxy';
@@ -193,7 +194,7 @@
     const code = startResult.value?.userCode;
     if (!code) return;
     try {
-      await navigator.clipboard.writeText(code);
+      await copyText(code);
       ElMessage.success(t('授权码已复制'));
     } catch {
       ElMessage.error(t('复制失败，请手动选择授权码'));

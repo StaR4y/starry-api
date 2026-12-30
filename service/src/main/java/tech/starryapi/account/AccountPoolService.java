@@ -42,6 +42,7 @@ import tech.starryapi.account.allocation.AccountCandidateRanker;
 import tech.starryapi.common.ApiException;
 import tech.starryapi.common.Hashing;
 import tech.starryapi.config.ProxyProperties;
+import tech.starryapi.plugin.PluginUpstreamHub;
 import tech.starryapi.sourcetier.SourceTierRegistry;
 
 @Service
@@ -333,6 +334,140 @@ public class AccountPoolService {
         accountWriteTransaction = org.springframework.transaction.reactive.TransactionalOperator.create(transactions);
     }
 
+    /** The plugins' upstreams; a pool built by hand has none, and no account is then served by a plugin. */
+    private volatile PluginUpstreamHub pluginUpstreams;
+
+    @Autowired(required = false)
+    void configurePluginUpstreams(PluginUpstreamHub upstreams) {
+        pluginUpstreams = upstreams;
+    }
+
+    /**
+     * The providers ({@link AccountPlatforms#key}) of the accounts whose Base URL is a plugin URL, whether they are cached or
+     * switched off (disabled, suspended): the vendors that a plugin owns, whether the plugin runs or not. Routing asks it for every
+     * request, so it is kept as the cache changes and never read from the database on the request path. A provider stays in it
+     * while such an account is known, and an account edited away from its plugin is let go at the next rebuild of the cache (at
+     * most one reload later), which only keeps a vendor claimed longer.
+     */
+    private volatile Set<String> pluginBoundProviders = Set.of();
+    /** The plugins (owner keys, {@link AccountPlatforms#pluginOwner}) behind each of {@link #pluginBoundProviders}. */
+    private volatile Map<String, Set<String>> pluginOwners = Map.of();
+    /**
+     * The accounts that point at a plugin and are switched off, by account id. The cache leaves them out, but a plugin whose last
+     * account was disabled or suspended still owns its models, and a host that restarts with the plugin stopped must still know
+     * it: they are read with every reload of the cache, and noted when an account is switched off through this pool.
+     */
+    private volatile Map<String, PluginBinding> switchedOffPluginBound = Map.of();
+
+    /** What an account that points at a plugin says: the provider it is an account of (the key), and the plugin (the owner key; empty if the URL names none). */
+    private record PluginBinding(String provider, String owner) {
+        /** Null for an account that does not point at a plugin, or has no provider. */
+        static PluginBinding of(ProxyAccountEntity account) {
+            if (!AccountPlatforms.isPluginBound(account)) {
+                return null;
+            }
+            String provider = AccountPlatforms.key(account.getProvider());
+            if (provider.isEmpty()) {
+                return null;
+            }
+            String owner = AccountPlatforms.pluginOwner(account.getBaseUrl());
+            return new PluginBinding(provider, owner == null ? "" : owner);
+        }
+    }
+
+    public Set<String> pluginBoundProviders() {
+        return pluginBoundProviders;
+    }
+
+    /** The plugins ({@link AccountPlatforms#pluginOwner}) that the accounts of the provider {@code providerKey} point at; empty if none does. */
+    public Set<String> pluginOwnersOf(String providerKey) {
+        Set<String> owners = providerKey == null ? null : pluginOwners.get(providerKey);
+        return owners == null ? Set.of() : owners;
+    }
+
+    /** Adds what an account that now points at a plugin says. Runs for every update of an account, so it takes no lock unless it has something to add. */
+    private void notePluginBound(PluginBinding binding) {
+        if (binding == null) {
+            return;
+        }
+        Set<String> known = pluginOwners.get(binding.provider());
+        if (known != null && known.contains(binding.owner())) {
+            return;
+        }
+        synchronized (this) {
+            Map<String, Set<String>> grown = new HashMap<>(pluginOwners);
+            Set<String> merged = new HashSet<>(grown.getOrDefault(binding.provider(), Set.of()));
+            merged.add(binding.owner());
+            grown.put(binding.provider(), merged);
+            publishPluginBound(grown);
+        }
+    }
+
+    /** Makes {@code owners} (provider key to owner keys) what the claim reads; the maps are not kept. */
+    private synchronized void publishPluginBound(Map<String, Set<String>> owners) {
+        Map<String, Set<String>> frozen = new HashMap<>();
+        owners.forEach((provider, plugins) -> frozen.put(provider, Set.copyOf(plugins)));
+        pluginOwners = Map.copyOf(frozen);
+        pluginBoundProviders = Set.copyOf(frozen.keySet());
+    }
+
+    /**
+     * Keeps {@link #switchedOffPluginBound} in step with an account that was just written: it is listed while it is switched off
+     * and points at a plugin, and not once it is enabled again or no longer points at one. Most updates change nothing here, and
+     * take no lock.
+     */
+    private void trackSwitchedOffPluginAccount(ProxyAccountEntity account, boolean enabled) {
+        PluginBinding binding = enabled ? null : PluginBinding.of(account);
+        PluginBinding known = switchedOffPluginBound.get(account.getAccountId());
+        if (binding == null ? known == null : binding.equals(known)) {
+            return;
+        }
+        synchronized (this) {
+            Map<String, PluginBinding> next = new HashMap<>(switchedOffPluginBound);
+            if (binding == null) {
+                next.remove(account.getAccountId());
+            } else {
+                next.put(account.getAccountId(), binding);
+            }
+            switchedOffPluginBound = Map.copyOf(next);
+        }
+        notePluginBound(binding);
+    }
+
+    /**
+     * The switched-off accounts, read from the table with every reload of the cache: what {@link #switchedOffAccounts} answers
+     * from, and what says which of them point at a plugin. A failed read keeps what was known.
+     */
+    private Mono<Void> readSwitchedOffAccounts(long refreshVersion) {
+        Flux<ProxyAccountEntity> read = repository.findSwitchedOffByKind();
+        if (read == null) {
+            return Mono.empty();
+        }
+        return read.collectList()
+            .doOnNext(accounts -> replaceSwitchedOffAccounts(accounts, refreshVersion))
+            .onErrorResume(error -> {
+                log.warn("Failed to read the switched-off accounts", error);
+                return Mono.empty();
+            })
+            .then();
+    }
+
+    private synchronized void replaceSwitchedOffAccounts(List<ProxyAccountEntity> accounts, long refreshVersion) {
+        if (refreshVersion < lastCacheClearVersion) {
+            return;
+        }
+        switchedOffRead = new SwitchedOffAccounts(Instant.now(), List.copyOf(accounts));
+        Map<String, PluginBinding> pluginBound = new HashMap<>();
+        for (ProxyAccountEntity account : accounts) {
+            PluginBinding binding = PluginBinding.of(account);
+            if (binding != null && account.getAccountId() != null) {
+                pluginBound.put(account.getAccountId(), binding);
+            }
+        }
+        switchedOffPluginBound = Map.copyOf(pluginBound);
+        rebuildAccountTopology();
+    }
+
     private Mono<ProxyAccountEntity> saveAllocationPolicy(ProxyAccountEntity account, AccountDtos.UpdateAccountAllocationPolicyRequest policy) {
         return policy == null ? Mono.just(account) : allocationPolicyService.update(account.getAccountId(), policy).thenReturn(account);
     }
@@ -444,9 +579,9 @@ public class AccountPoolService {
      * The accounts that are switched off, which the cache leaves out: disabled ones and suspended ones alike, since
      * suspending an account disables it. Only what tells the kind of account is read, so they are good for the account
      * predicates and the tier rules and nothing else. A tier uses them to tell a pool whose accounts are all out of
-     * service from a pool the route has no account in at all. What was read stays valid until the account cache is
-     * reloaded or this node changes an account, and for 30 seconds at most. Empty when the table cannot be read, so
-     * that the caller knows no more than the cache does.
+     * service from a pool the route has no account in at all. What was read stays valid until this node changes an
+     * account, and for 30 seconds at most; every reload of the account cache reads them again (and says from them which
+     * plugins' vendors are known). Empty when the table cannot be read, so that the caller knows no more than the cache does.
      */
     public Mono<List<ProxyAccountEntity>> switchedOffAccounts() {
         return Mono.defer(() -> {
@@ -595,7 +730,38 @@ public class AccountPoolService {
         );
     }
 
-    /** The owner of an OpenAI response chain, unless it is the exclusive relay of another protocol. */
+    /**
+     * The pool of the accounts a plugin serves ({@code plugin://} Base URLs) for the models the catalog lists under
+     * {@code vendor}: the accounts of that provider that the plugin says serve {@code model}, chosen like every other pool's
+     * (session affinity, availability, ranking, admission). Only these accounts are in it, and they are in no other pool.
+     * {@code model} is the model name routing used; the plugin knows its own prefixes. Nothing is in the pool while no plugin
+     * serves the vendor, which is what a stopped plugin looks like.
+     */
+    public Mono<ProxyAccountEntity> selectPluginVendorAccountForPool(
+        String vendor,
+        String model,
+        String sessionHint,
+        Collection<String> excludedAccountIds,
+        AccountPoolRequestContext context
+    ) {
+        PluginUpstreamHub upstreams = pluginUpstreams;
+        Predicate<ProxyAccountEntity> serving = upstreams == null ? account -> false : upstreams.servingAccounts(vendor, model);
+        return selectAccount(
+            sessionHint,
+            account -> !isExcluded(account, excludedAccountIds) && serving.test(account),
+            "No available " + vendor + " upstream account",
+            context
+        );
+    }
+
+    private static boolean isExcluded(ProxyAccountEntity account, Collection<String> excludedAccountIds) {
+        return account != null
+            && account.getAccountId() != null
+            && excludedAccountIds != null
+            && excludedAccountIds.contains(account.getAccountId());
+    }
+
+    /** The owner of an OpenAI response chain, unless it is the exclusive relay of another protocol or an account a plugin serves. */
     public Mono<ProxyAccountEntity> selectOpenAiAccountByIdForPool(
         String accountId,
         AccountPoolRequestContext context
@@ -608,7 +774,9 @@ public class AccountPoolService {
         }
         return selectAccount(
             null,
+            // Never a plugin's account: it keeps no chain, and an owner that is one would be sent the next turn of any model.
             account -> !exclusiveRelay
+                && !AccountPlatforms.isPluginBound(account)
                 && (AccountPlatforms.isOpenAi(account) || AccountPlatforms.isDeepSeek(account))
                 && Objects.equals(accountId, account.getAccountId()),
             "The account that owns the OpenAI response is unavailable",
@@ -1293,7 +1461,7 @@ public class AccountPoolService {
             return repository.findAllByEnabledTrue()
                 .collectList()
                 .doOnNext(accounts -> mergeCacheSnapshot(accounts, refreshVersion))
-                .then()
+                .then(Mono.defer(() -> readSwitchedOffAccounts(refreshVersion)))
                 .doOnSuccess(ignored -> lastCacheRefreshAt = Instant.now());
         })
             .doFinally(signal -> clearInFlightCacheRefresh(generation))
@@ -1358,12 +1526,17 @@ public class AccountPoolService {
         long version = cacheVersion.incrementAndGet();
         switchedOffRead = SwitchedOffAccounts.STALE;
         boolean enabled = Boolean.TRUE.equals(updated.getEnabled());
+        // Before the cache loses an account that is switched off, so that the plugin's vendor is not unclaimed in between.
+        trackSwitchedOffPluginAccount(updated, enabled);
         int cacheChange = replaceCachedEntry(
             accountId,
             enabled ? CachedAccountEntry.active(updated, version) : CachedAccountEntry.tombstone(version)
         );
         if (cacheChange == CACHE_TOPOLOGY_CHANGED) {
             rebuildAccountTopology();
+        } else if (cacheChange == CACHE_CONTENT_CHANGED && enabled) {
+            // An account edited to point at a plugin is noticed at once; one edited away from it is let go at the next rebuild.
+            notePluginBound(PluginBinding.of(updated));
         }
         if (cacheChange != CACHE_UPDATE_SKIPPED && !enabled) {
             invalidateAffinityForAccount(accountId);
@@ -1376,8 +1549,9 @@ public class AccountPoolService {
         }
         long version = cacheVersion.incrementAndGet();
         switchedOffRead = SwitchedOffAccounts.STALE;
+        boolean switchedOffPluginAccountGone = forgetSwitchedOffPluginAccount(accountId);
         int cacheChange = replaceCachedEntry(accountId, CachedAccountEntry.tombstone(version));
-        if (cacheChange == CACHE_TOPOLOGY_CHANGED) {
+        if (cacheChange == CACHE_TOPOLOGY_CHANGED || switchedOffPluginAccountGone) {
             rebuildAccountTopology();
         }
         if (cacheChange != CACHE_UPDATE_SKIPPED) {
@@ -1422,6 +1596,34 @@ public class AccountPoolService {
             .sorted(ACCOUNT_TOPOLOGY_ORDER)
             .map(ProxyAccountEntity::getAccountId)
             .toList();
+        // The plugins the accounts point at: those that are cached, and those that are switched off.
+        Map<String, Set<String>> bound = new HashMap<>();
+        for (CachedAccountEntry entry : accountCache.values()) {
+            if (entry.active()) {
+                addPluginBinding(bound, PluginBinding.of(entry.account()));
+            }
+        }
+        switchedOffPluginBound.values().forEach(binding -> addPluginBinding(bound, binding));
+        publishPluginBound(bound);
+    }
+
+    private static void addPluginBinding(Map<String, Set<String>> bound, PluginBinding binding) {
+        if (binding != null) {
+            bound.computeIfAbsent(binding.provider(), provider -> new HashSet<>()).add(binding.owner());
+        }
+    }
+
+    /** Takes a deleted account out of the switched-off plugin accounts; whether it was one. */
+    private boolean forgetSwitchedOffPluginAccount(String accountId) {
+        if (!switchedOffPluginBound.containsKey(accountId)) {
+            return false;
+        }
+        synchronized (this) {
+            Map<String, PluginBinding> next = new HashMap<>(switchedOffPluginBound);
+            boolean known = next.remove(accountId) != null;
+            switchedOffPluginBound = Map.copyOf(next);
+            return known;
+        }
     }
 
     private void invalidateAffinityForAccount(String accountId) {
@@ -1598,6 +1800,9 @@ public class AccountPoolService {
         lastCacheClearVersion = clearVersion;
         accountCache.clear();
         cachedAccountIds = List.of();
+        pluginBoundProviders = Set.of();
+        pluginOwners = Map.of();
+        switchedOffPluginBound = Map.of();
         affinity.invalidateAll();
         nextIndex.set(0);
     }

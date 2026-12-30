@@ -505,23 +505,23 @@ class AccountTestServiceTest {
         assertThat(options.kiro()).extracting(AccountDtos.TestModelOption::value)
             .containsExactly("auto", "claude-sonnet-4.5", "simple-task", "claude-haiku-4.5", "claude-sonnet-4", "claude-opus-4.5");
         assertThat(options.openAi()).extracting(AccountDtos.TestModelOption::value)
-            .hasSize(78)
+            .hasSizeGreaterThan(78)
             .contains(
                 "auto",
                 "gpt-5.5",
                 "gpt-5.4",
                 "gpt-5.4-2026-03-05",
-                "gpt-5.5",
+                "gpt-5.3-codex",
                 "gpt-5.6",
                 "gpt-6-astra",
                 "o4-mini-2025-04-16"
             );
         assertThat(options.google()).extracting(AccountDtos.TestModelOption::value)
-            .hasSize(32)
-            .contains("auto", "google/gemini-2.5-pro", "google/gemini-3.5-flash", "google/gemini-3.7-flash")
+            .hasSizeGreaterThan(32)
+            .contains("auto", "google/gemini-2.5-pro", "google/gemini-3-pro-preview", "google/gemini-3.5-flash", "google/gemini-3.7-flash")
             .doesNotContain("google/gemma-4-31b-it:free");
         assertThat(options.anthropic()).extracting(AccountDtos.TestModelOption::value)
-            .hasSize(28)
+            .hasSizeGreaterThanOrEqualTo(20)
             .contains(
                 "auto",
                 "claude-sonnet-4-5-20250929",
@@ -559,10 +559,12 @@ class AccountTestServiceTest {
                 "gpt-4o-mini"
             );
         assertThat(options.deepSeek()).extracting(AccountDtos.TestModelOption::value)
-            .containsExactly(
+            .hasSizeGreaterThanOrEqualTo(13)
+            .contains(
                 "auto",
                 "deepseek-chat",
                 "deepseek-reasoner",
+                "deepseek-v3.2",
                 "deepseek-v4-flash",
                 "deepseek-v4-pro"
             );

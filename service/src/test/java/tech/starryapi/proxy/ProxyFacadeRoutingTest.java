@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -2567,6 +2568,73 @@ class ProxyFacadeRoutingTest {
                 accountSettingsService
             );
         }
+    }
+
+    @Test
+    void plugInPromptsReachTheChatBodyThatIsDispatchedAndTheProviderSeesTheCaller() throws Exception {
+        ApiKeyService apiKeyService = mock(ApiKeyService.class);
+        AccountPoolService accountPoolService = mock(AccountPoolService.class);
+        ModelMappingService modelMappingService = mock(ModelMappingService.class);
+        RateLimiterService rateLimiterService = mock(RateLimiterService.class);
+        OpenAiUpstreamClient openAiUpstreamClient = mock(OpenAiUpstreamClient.class);
+        StatsService statsService = mock(StatsService.class);
+        ProxyAccountEntity account = openAiAccount();
+        JsonNode request = objectMapper.readTree("""
+            {
+              "model": "GPT-5.5",
+              "tools": [{"type": "function", "function": {"name": "f", "parameters": {"type": "object"}}}],
+              "messages": [{"role": "user", "content": "hi"}]
+            }
+            """);
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+            MockServerHttpRequest.post("/v1/chat/completions").header("User-Agent", "my-client/1.0")
+        );
+        when(apiKeyService.authenticate(exchange))
+            .thenReturn(Mono.just(new ApiKeyPrincipal("key-1", "test", null, BigDecimal.ZERO)));
+        when(rateLimiterService.check("key-1")).thenReturn(new RateLimiterService.RateLimitResult(true, 0, 0, 0));
+        when(modelMappingService.apply("GPT-5.5", "key-1")).thenReturn("GPT-5.5");
+        when(accountPoolService.selectOpenAiAccountForPool(eq("key-1"), any(AccountPoolRequestContext.class)))
+            .thenReturn(Mono.just(account));
+        ArgumentCaptor<JsonNode> dispatched = ArgumentCaptor.forClass(JsonNode.class);
+        when(openAiUpstreamClient.complete(eq(account), dispatched.capture(), eq("GPT-5.5")))
+            .thenReturn(Mono.just(new PlatformCompletionResult("OK", new PlatformUsage(1, 1, BigDecimal.ZERO, 0, 0, 0))));
+        when(accountPoolService.recordSuccess(anyString(), anyLong(), any(AccountPoolRequestContext.class)))
+            .thenReturn(Mono.empty());
+        when(apiKeyService.accountUsage(any(ApiKeyPrincipal.class), anyString(), any(), anyLong(), anyLong()))
+            .thenReturn(Mono.empty());
+        when(statsService.log(any())).thenReturn(Mono.empty());
+
+        List<tech.starryapi.proxy.PromptInjectionTarget> seen = new java.util.ArrayList<>();
+        PromptInjectionHub hub = new PromptInjectionHub();
+        hub.register(new PromptInjectionProvider() {
+            @Override public List<PromptInjectionSection> sections(PromptInjectionTarget target) {
+                seen.add(target);
+                return List.of(
+                    new PromptInjectionSection(10, "after", "注入的系统段", "test"),
+                    new PromptInjectionSection(20, "after", "注入的用户后缀", "test", "last-user", ""));
+            }
+        });
+        ProxyFacade facade = proxyFacade(apiKeyService, accountPoolService, new DefaultModelCatalogProvider(),
+            modelMappingService, rateLimiterService, mock(KiroUpstreamClient.class), openAiUpstreamClient, statsService);
+        org.springframework.test.util.ReflectionTestUtils.setField(facade, "promptInjector",
+            new SystemPromptInjector(hub, objectMapper, true, 4096));
+
+        facade.chat(request, exchange).block();
+
+        PromptInjectionTarget target = seen.getFirst();
+        assertThat(target.protocol()).isEqualTo("openai");
+        assertThat(target.model()).isEqualTo("GPT-5.5");
+        assertThat(target.apiKeyId()).isEqualTo("key-1");
+        assertThat(target.path()).isEqualTo("/v1/chat/completions");
+        assertThat(target.userAgent()).isEqualTo("my-client/1.0");
+        assertThat(target.hasTools()).isTrue();
+        assertThat(target.hasSystem()).isFalse();
+        JsonNode messages = dispatched.getValue().path("messages");
+        assertThat(messages.size()).isEqualTo(2);
+        assertThat(messages.path(0).path("role").asString("")).isEqualTo("system");
+        assertThat(messages.path(0).path("content").asString("")).isEqualTo("注入的系统段");
+        assertThat(messages.path(1).path("content").asString("")).isEqualTo("hi\n\n注入的用户后缀");
+        assertThat(request.path("messages").size()).as("the client's own request is not changed").isEqualTo(1);
     }
 
     private ProxyFacade proxyFacade(

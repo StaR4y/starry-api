@@ -144,14 +144,14 @@ class SourceTierChoicesTest {
     }
 
     @Test
-    void aVendorThatKeepsItsPoolNamesToItselfShowsAUserNoneButAnAdministratorAll() {
+    void enabledVendorWithSelectablePoolsIsShownEvenWhenPublicListingIsOff() {
         SourceTierChoices choices = choices(anthropic(true, false));
 
         SourceTierDtos.MyTiers user = mine(choices, USER, "Anthropic");
         SourceTierDtos.MyTiers admin = mine(choices, ADMIN, "Anthropic");
 
-        assertThat(user.tiers()).isEmpty();
-        assertThat(user.referenceModel()).isNull();
+        assertThat(user.tiers()).extracting(SourceTierDtos.MyTier::id).containsExactly("official", "kiro");
+        assertThat(user.referenceModel()).isNotNull();
         assertThat(admin.tiers()).extracting(SourceTierDtos.MyTier::id).containsExactly("official", "kiro");
         assertThat(admin.referenceModel()).isNotNull();
     }

@@ -2,6 +2,7 @@ package tech.starryapi.plugin;
 
 import io.r2dbc.spi.Row;
 import java.time.Instant;
+import java.util.List;
 import java.util.function.Function;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.r2dbc.connection.R2dbcTransactionManager;
@@ -92,9 +93,14 @@ public class PluginStore {
             .bind("description", p.description()).bind("sha", p.sha256()).bind("size", p.size()).fetch().rowsUpdated().then();
     }
 
+    /**
+     * Whether the plugin starts with the service. That it does is written only while developer mode is on: turning that off has
+     * cleared it for all of them, and one that was just starting must not put it back.
+     */
     public Mono<Void> autoStart(String id, boolean enabled) {
-        return db.sql("UPDATE installed_plugins SET auto_start=:enabled WHERE plugin_id=:id")
-            .bind("id", id).bind("enabled", enabled).fetch().rowsUpdated().then();
+        Mono<Long> write = db.sql("UPDATE installed_plugins SET auto_start=:enabled WHERE plugin_id=:id")
+            .bind("id", id).bind("enabled", enabled).fetch().rowsUpdated();
+        return enabled ? locked(state -> state.enabled() ? write : Mono.empty()).then() : write.then();
     }
 
     public Mono<Void> stopAll() {
@@ -110,24 +116,103 @@ public class PluginStore {
         return db.sql("DELETE FROM installed_plugins WHERE plugin_id=:id").bind("id", id).fetch().rowsUpdated().then();
     }
 
-    public Mono<Void> audit(String plugin, String actor, String action, String outcome, String detail) {
-        return db.sql("INSERT INTO plugin_audit(plugin_id,actor,action,outcome,detail) VALUES(:p,:a,:e,:o,:d)")
-            .bind("p", plugin).bind("a", actor).bind("e", action).bind("o", outcome).bind("d", detail)
-            .fetch().rowsUpdated().then();
+    /**
+     * Appends rows to the audit: all of them, or none when one fails. A row with a call id that is there already is left alone, so one
+     * can be written again when nobody knows whether it was.
+     */
+    Mono<Void> append(List<PluginAuditEntry> rows) {
+        if (rows.size() == 1) return append(rows.getFirst());
+        return Flux.fromIterable(rows).concatMap(this::append).then().as(tx::transactional);
     }
 
-    public Flux<PluginDtos.Audit> audits(String plugin, long before) {
+    private Mono<Void> append(PluginAuditEntry row) {
+        var insert = db.sql("""
+            INSERT INTO plugin_audit(occurred_at,source,call_id,plugin_id,actor,actor_name,client_address,action,operation,target,
+                outcome,status,error_code,detail,calls,duration_ms,max_duration_ms,first_at)
+            VALUES(:at,:source,:call,:plugin,:actor,:name,:address,:action,:operation,:target,
+                :outcome,:status,:code,:detail,:calls,:duration,:longest,:first)
+            ON CONFLICT (call_id, outcome) WHERE call_id IS NOT NULL DO NOTHING
+            """).bind("at", row.at()).bind("source", row.source().name()).bind("plugin", row.pluginId())
+            .bind("actor", row.actor()).bind("name", row.actorName()).bind("address", row.clientAddress())
+            .bind("action", row.action().name()).bind("operation", row.operation()).bind("target", row.target())
+            .bind("outcome", row.outcome().name()).bind("code", row.errorCode()).bind("detail", row.detail())
+            .bind("calls", row.calls()).bind("duration", row.durationMs()).bind("longest", row.maxDurationMs())
+            .bind("first", row.firstAt());
+        insert = row.callId() == null ? insert.bindNull("call", String.class) : insert.bind("call", row.callId());
+        insert = row.status() == null ? insert.bindNull("status", Integer.class) : insert.bind("status", row.status());
+        return insert.fetch().rowsUpdated().then();
+    }
+
+    /**
+     * What to list; empty text means any.
+     *
+     * @param before only rows with a smaller id: the id of the last row of the page before, or 0 for the first page
+     * @param outcomes separated by commas
+     * @param text part of the API, the target, the caller, the plugin, the code or the detail, in any case
+     * @param actions separated by commas: rows with one of these are listed, too, when {@code text} is not in them. The console names
+     *     the actions in the reader's language, and so finds what they are called there.
+     */
+    record AuditQuery(String plugin, long before, String source, String outcomes, String text, String actions, int limit) {}
+
+    /**
+     * The newest rows first. The row that was written before a call ran is left out once the one with its result is there, so a call
+     * is one line, and one that still says REQUESTED is running or was cut off.
+     */
+    Flux<PluginDtos.Audit> audits(AuditQuery query) {
         return db.sql("""
-            SELECT * FROM plugin_audit WHERE (:plugin='' OR plugin_id=:plugin)
-            AND (:before=0 OR id<:before) ORDER BY id DESC LIMIT 100
-            """).bind("plugin", plugin).bind("before", before).map((r, m) -> new PluginDtos.Audit(
+            SELECT * FROM plugin_audit a
+            WHERE (:plugin='' OR a.plugin_id=:plugin) AND (:before=0 OR a.id<:before)
+              AND (:source='' OR a.source=:source)
+              AND (:outcomes='' OR a.outcome = ANY(string_to_array(:outcomes, ',')))
+              AND ((:text='' AND :actions='') OR a.action = ANY(string_to_array(:actions, ','))
+                   OR (:text<>'' AND position(lower(:text) IN lower(concat_ws(' ', a.operation, a.target, a.action, a.plugin_id,
+                       a.actor, a.actor_name, a.client_address, a.error_code, a.detail))) > 0))
+              AND NOT (a.outcome='REQUESTED' AND a.call_id IS NOT NULL
+                   AND EXISTS (SELECT 1 FROM plugin_audit r WHERE r.call_id=a.call_id AND r.outcome<>'REQUESTED'))
+            ORDER BY a.id DESC LIMIT :limit
+            """).bind("plugin", query.plugin()).bind("before", query.before()).bind("source", query.source())
+            .bind("outcomes", query.outcomes()).bind("text", query.text()).bind("actions", query.actions()).bind("limit", query.limit())
+            .map((r, m) -> new PluginDtos.Audit(
                 r.get("id", Long.class), instant(r, "occurred_at"), r.get("plugin_id", String.class),
                 r.get("actor", String.class), r.get("action", String.class), r.get("outcome", String.class),
-                r.get("detail", String.class))).all();
+                r.get("detail", String.class), r.get("source", String.class), r.get("call_id", String.class),
+                r.get("actor_name", String.class), r.get("client_address", String.class), r.get("operation", String.class),
+                r.get("target", String.class), r.get("status", Integer.class), r.get("error_code", String.class),
+                r.get("calls", Long.class), r.get("duration_ms", Long.class), r.get("max_duration_ms", Long.class),
+                instant(r, "first_at"), null)).all();
     }
 
-    public Mono<Void> prune() {
-        return db.sql("SELECT starry_api.prune_plugin_audit()").fetch().all().then();
+    private record Usage(String source, String plugin, long calls, long denied, long failed) {}
+
+    /** How many calls there were since {@code since}. A call that has no result yet is not counted. */
+    Mono<PluginDtos.AuditSummary> usage(Instant since) {
+        return db.sql("""
+            SELECT source, plugin_id, SUM(calls)::BIGINT AS calls,
+                COALESCE(SUM(calls) FILTER (WHERE outcome='DENIED'), 0)::BIGINT AS denied,
+                COALESCE(SUM(calls) FILTER (WHERE outcome IN ('FAILED','TIMEOUT')), 0)::BIGINT AS failed
+            FROM plugin_audit WHERE occurred_at >= :since AND source<>'LEGACY' AND outcome<>'REQUESTED'
+            GROUP BY source, plugin_id ORDER BY plugin_id
+            """).bind("since", since).map((r, m) -> new Usage(r.get("source", String.class), r.get("plugin_id", String.class),
+                r.get("calls", Long.class), r.get("denied", Long.class), r.get("failed", Long.class))).all().collectList()
+            .map(rows -> new PluginDtos.AuditSummary(since, usage(rows, "MANAGEMENT"), usage(rows, "PLUGIN"),
+                rows.stream().filter(row -> row.source().equals("PLUGIN"))
+                    .map(row -> new PluginDtos.PluginUsage(row.plugin(), row.calls(), row.denied(), row.failed())).toList()));
+    }
+
+    private static PluginDtos.ApiUsage usage(List<Usage> rows, String source) {
+        long calls = 0, denied = 0, failed = 0;
+        for (var row : rows) {
+            if (!row.source().equals(source)) continue;
+            calls += row.calls();
+            denied += row.denied();
+            failed += row.failed();
+        }
+        return new PluginDtos.ApiUsage(calls, denied, failed);
+    }
+
+    /** Deletes rows of the audit that are too old, as many as the database deletes at once, and says how many. */
+    Mono<Long> prune() {
+        return db.sql("SELECT starry_api.prune_plugin_audit() AS deleted").map((row, meta) -> row.get("deleted", Long.class)).one();
     }
 
     private static Instant instant(Row row, String name) { return row.get(name, Instant.class); }

@@ -31,9 +31,14 @@ public class ModelCatalogManagementService {
     static final String MODEL_CATALOG_ORDER = "MODEL_CATALOG_ORDER";
     static final String MODEL_CATALOG_DISPLAY = "MODEL_CATALOG_DISPLAY";
     static final String OPENAI_CHAT_COMPLETIONS = "OPENAI_CHAT_COMPLETIONS";
+    static final String OPENAI_RESPONSES = "OPENAI_RESPONSES";
     static final String DEFAULT_ENDPOINT = "/v1/chat/completions";
 
     private static final Logger log = LoggerFactory.getLogger(ModelCatalogManagementService.class);
+    private static final Set<String> SUPPORTED_REQUEST_FORMATS = Set.of(
+        OPENAI_CHAT_COMPLETIONS,
+        OPENAI_RESPONSES
+    );
     private static final TypeReference<List<ModelCatalogCustomization>> CUSTOMIZATION_LIST = new TypeReference<>() {};
     private static final TypeReference<List<String>> ORDER_LIST = new TypeReference<>() {};
     private static final Pattern MODEL_ID = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9._:/-]{0,254}$");
@@ -337,11 +342,11 @@ public class ModelCatalogManagementService {
         }
         String id = normalizeModelId(request.id());
         String requestFormat = text(request.requestFormat(), OPENAI_CHAT_COMPLETIONS).toUpperCase(Locale.ROOT);
-        if (!OPENAI_CHAT_COMPLETIONS.equals(requestFormat)) {
+        if (!SUPPORTED_REQUEST_FORMATS.contains(requestFormat)) {
             throw new ApiException(
                 HttpStatus.BAD_REQUEST,
                 "MODEL_REQUEST_FORMAT_UNSUPPORTED",
-                "Only OpenAI Chat Completions request format is supported"
+                "Only OpenAI Chat Completions and OpenAI Responses request formats are supported"
             );
         }
         String endpoint = text(request.endpoint(), DEFAULT_ENDPOINT);

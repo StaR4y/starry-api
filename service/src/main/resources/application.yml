@@ -70,6 +70,12 @@ management:
       probes:
         enabled: true
 
+logging:
+  level:
+    # The host writes a plugin's life to tech.starryapi.plugins itself. PF4J's own lines would repeat it, and carry the
+    # message of whatever a plugin throws, which is never logged.
+    org.pf4j: "OFF"
+
 springdoc:
   swagger-ui:
     path: /docs
@@ -97,9 +103,11 @@ starry:
     disabled: ${STARRY_PLUGINS_DISABLED:false}
   model-pricing:
     remote-refresh-enabled: ${STARRY_MODEL_PRICING_REMOTE_REFRESH_ENABLED:true}
-    sync-catalog-ids: ${STARRY_MODEL_PRICING_SYNC_CATALOG_IDS:false}
+    sync-catalog-ids: ${STARRY_MODEL_PRICING_SYNC_CATALOG_IDS:true}
     source-url: ${STARRY_MODEL_PRICING_SOURCE_URL:https://raw.githubusercontent.com/Wei-Shaw/model-price-repo/main/model_prices_and_context_window.json}
     checksum-url: ${STARRY_MODEL_PRICING_CHECKSUM_URL:https://raw.githubusercontent.com/Wei-Shaw/model-price-repo/main/model_prices_and_context_window.sha256}
+    fallback-source-url: ${STARRY_MODEL_PRICING_FALLBACK_SOURCE_URL:https://fastly.jsdelivr.net/gh/Wei-Shaw/model-price-repo@main/model_prices_and_context_window.json}
+    fallback-checksum-url: ${STARRY_MODEL_PRICING_FALLBACK_CHECKSUM_URL:https://fastly.jsdelivr.net/gh/Wei-Shaw/model-price-repo@main/model_prices_and_context_window.sha256}
     refresh-interval: ${STARRY_MODEL_PRICING_REFRESH_INTERVAL:PT10M}
     max-catalog-bytes: ${STARRY_MODEL_PRICING_MAX_CATALOG_BYTES:4194304}
     cache-dir: ${STARRY_MODEL_PRICING_DIR:${user.home}/.starry-api/model-pricing}

@@ -52,11 +52,20 @@
 <template>
   <el-popover placement="bottom-end" width="320" trigger="click" @show="emit('ensure-model')">
     <template #reference>
-      <el-button link type="primary" class="test-trigger-btn">
+      <el-button link type="primary" class="test-trigger-btn" :loading="testing">
         <template #icon>
           <AppIcon name="play" width="12" height="12" class="trigger-icon" />
         </template>
         {{ t('测试') }}
+        <!-- 最近一次测试的结果：不用打开弹层就能看到（一键测试之后每一行都有） -->
+        <span
+          v-if="latestTest"
+          class="trigger-dot"
+          :class="`is-${testStatusType(latestTest.status)}`"
+          role="img"
+          :aria-label="latestTest.status"
+          :title="latestTest.message"
+        />
       </el-button>
     </template>
     <div class="row-test-panel">
@@ -113,6 +122,27 @@
 
   .trigger-icon {
     margin-right: 2px;
+  }
+
+  .trigger-dot {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-left: 5px;
+    border-radius: 50%;
+    background: var(--kp-text-muted);
+
+    &.is-success {
+      background: var(--kp-success);
+    }
+
+    &.is-danger {
+      background: var(--kp-danger);
+    }
+
+    &.is-info {
+      background: var(--kp-text-muted);
+    }
   }
 
   .w-full {

@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 import tech.starryapi.common.AdminAuth;
 import tech.starryapi.common.ApiResponse;
 
@@ -35,14 +36,14 @@ public class PluginWidgetController {
         @PathVariable String pluginId,
         @PathVariable("path") String path
     ) {
-        Resource resource = runtime.widgetAsset(pluginId, path);
-        if (resource == null || !resource.exists()) {
-            return Mono.just(ResponseEntity.notFound().build());
-        }
-        return Mono.just(ResponseEntity.ok()
-            .contentType(mediaType(path))
-            .cacheControl(CacheControl.noStore())
-            .body(resource));
+        // It is read from the plugin's JAR, which takes its time: not on a thread that serves connections.
+        return Mono.fromCallable(() -> runtime.widgetAsset(pluginId, path))
+            .subscribeOn(Schedulers.boundedElastic())
+            .map(resource -> ResponseEntity.ok()
+                .contentType(mediaType(path))
+                .cacheControl(CacheControl.noStore())
+                .body(resource))
+            .defaultIfEmpty(ResponseEntity.notFound().build());
     }
 
     private static MediaType mediaType(String path) {

@@ -69,6 +69,8 @@ INSTALL_DOCKER="${INSTALL_DOCKER:-true}"
 ENABLE_MIHOMO="${ENABLE_MIHOMO:-auto}"
 # Said whenever Mihomo is deployed: its license is not the project's, and the image is not ours to distribute.
 MIHOMO_LICENSE_NOTE="the image metacubex/mihomo (https://github.com/MetaCubeX/mihomo) is licensed under GPL-3.0; Docker pulls it from its registry as a separate container, and Starry API does not bundle or distribute it"
+# Up to this much memory (in MiB) a fresh install uses a smaller database cache and connection pool.
+SMALL_SERVER_MEMORY_MIB=2048
 RELEASE_TAG=""
 DEPLOY_IMAGE=""
 # Exists from the moment an existing deployment starts changing until it is committed or rolled back.
@@ -795,6 +797,29 @@ discard_unwanted_mihomo() {
   return 0
 }
 
+# This server's memory in MiB, or nothing when it cannot be told. Only the tests name another file.
+server_memory_mib() {
+  awk '/^MemTotal:/ { printf "%d", $2 / 1024; exit }' "${1:-/proc/meminfo}" 2>/dev/null || true
+}
+
+# With the defaults PostgreSQL grows to about 500 MB, with these two settings to about 260 MB. A server of this size is not
+# slower for it (docs/PERFORMANCE.md).
+write_small_server_settings() {
+  local file="$1"
+  local memory_mib
+  memory_mib="$(server_memory_mib)"
+  if [[ ! "$memory_mib" =~ ^[1-9][0-9]*$ ]] || (( memory_mib > SMALL_SERVER_MEMORY_MIB )); then
+    return 0
+  fi
+  log "This server has ${memory_mib} MiB of memory: using a smaller database cache and connection pool."
+  cat >> "$file" <<'EOF'
+
+# Written because this server has 2 GB of memory or less. Delete both lines to use the defaults, 256MB and 20.
+POSTGRES_SHARED_BUFFERS=128MB
+POSTGRES_POOL_MAX_SIZE=10
+EOF
+}
+
 write_env_file() {
   local env_file="${INSTALL_DIR}/.env"
   local retry_env_file="${INSTALL_DIR}/.env.postgresql-retry"
@@ -865,6 +890,10 @@ STARRY_WEBUI_URL=$(webui_url)
 # If you run a modified version, set this to where your modified source can be downloaded.
 STARRY_SOURCE_URL=https://github.com/StaR4y/starry-api
 EOF
+  if ! write_small_server_settings "$env_tmp"; then
+    rm -f -- "$env_tmp"
+    fail "Could not write the settings for a small server."
+  fi
   if [[ "$ENABLE_MIHOMO" != "false" ]]; then
     if [[ "$ENABLE_MIHOMO" == "true" ]]; then
       log "Deploying the optional Mihomo component (ENABLE_MIHOMO=true)."
@@ -1059,6 +1088,7 @@ ${summary_cli_commands}  cd ${INSTALL_DIR}
   sudo docker compose down
 EOF
   tls_bridge_notice
+  old_java_opts_notice
 }
 
 # The base Compose file has no TLS bridge, so a run of the installer takes a deployment off the opt-in overlay.
@@ -1070,6 +1100,18 @@ STARRY_TLS_SECRET is set, but this run started the stack without the TLS bridge 
   cd ${INSTALL_DIR}
   sudo docker compose -f docker-compose.yml -f docker-compose.tls-bridge.yml build tls-bridge
   sudo docker compose -f docker-compose.yml -f docker-compose.tls-bridge.yml up -d --no-build
+EOF
+}
+
+# Installers before 2026-10-21 wrote their Java options into .env, where they override the default of the Compose file.
+old_java_opts_notice() {
+  [[ "$(env_file_plain_value "${INSTALL_DIR}/.env" JAVA_OPTS)" == "-XX:MaxRAMPercentage=75.0" ]] || return 0
+  cat <<EOF
+
+JAVA_OPTS=-XX:MaxRAMPercentage=75.0 in .env comes from an older installer and overrides the default, so the service keeps
+much more memory than it needs. To use the default, delete that line from ${INSTALL_DIR}/.env, then run:
+  cd ${INSTALL_DIR}
+  sudo docker compose up -d
 EOF
 }
 

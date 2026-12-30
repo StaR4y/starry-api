@@ -74,7 +74,13 @@ public class DefaultModelCatalogProvider implements ModelCatalogProvider {
         }
         for (ModelDtos.ModelSpec synced : syncedBuiltIns) {
             if (synced != null && synced.id() != null) {
-                builtIns.putIfAbsent(key(synced.id()), synced);
+                String modelKey = key(synced.id());
+                ModelDtos.ModelSpec existing = builtIns.get(modelKey);
+                if (existing == null) {
+                    builtIns.put(modelKey, synced);
+                } else if (PlatformModelCatalogSupport.sameCatalogProvider(existing.provider(), synced.provider())) {
+                    builtIns.put(modelKey, mergeSynced(existing, synced));
+                }
             }
         }
         for (ModelDtos.ModelSpec builtIn : builtIns.values()) {
@@ -109,6 +115,7 @@ public class DefaultModelCatalogProvider implements ModelCatalogProvider {
         managedModels = List.copyOf(orderedManaged);
     }
 
+    @Override
     public List<ModelDtos.ManagedModelResponse> managedModels() {
         return managedModels;
     }
@@ -124,6 +131,27 @@ public class DefaultModelCatalogProvider implements ModelCatalogProvider {
     boolean isCataloged(String modelId) {
         String modelKey = key(modelId);
         return managedModels.stream().anyMatch(model -> key(model.id()).equals(modelKey));
+    }
+
+    private static ModelDtos.ModelSpec mergeSynced(
+        ModelDtos.ModelSpec existing,
+        ModelDtos.ModelSpec synced
+    ) {
+        return new ModelDtos.ModelSpec(
+            existing.id(),
+            existing.name(),
+            existing.provider(),
+            existing.family(),
+            existing.ownedBy(),
+            existing.description(),
+            existing.supportedInputTypes(),
+            positive(synced.maxInputTokens(), existing.maxInputTokens()),
+            positive(synced.maxOutputTokens(), existing.maxOutputTokens()),
+            existing.targetModelId(),
+            existing.icon(),
+            value(synced.requestFormat(), existing.requestFormat()),
+            value(synced.endpoint(), existing.endpoint())
+        );
     }
 
     private static ModelDtos.ModelSpec merge(

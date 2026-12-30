@@ -68,12 +68,17 @@ async function main() {
     session = await login();
   }
   const token = session.accessToken;
+  // On a new deployment the console asks Root for the deployment agreement before anything else.
+  if ((await api('/auth/permissions', token)).legalConsentRequired) {
+    const { version, locale, sha256 } = await api('/auth/legal-agreements/deployment?locale=zh-CN', token);
+    await api('/auth/legal-consent', token, 'POST', { version, locale, sha256 });
+  }
   await api(`/admin/users/${session.user.userId}`, token, 'PATCH', { email: 'plugin-root@example.test' });
   await api('/admin/users/registration-settings', token, 'PATCH', { smtpHost: '127.0.0.1', smtpPort: 2527,
     smtpUsername: '', smtpPassword: '', smtpFromEmail: 'noreply@example.test', smtpSecurity: 'none',
     smtpUseTls: false, smtpVerifyEnabled: false });
   await api('/admin/plugins/developer-mode', token, 'DELETE');
-  const previousCode = (await api('/admin/plugins/audit', token)).find(event => event.action === 'CODE_DELIVERY' && event.outcome === 'SENT');
+  const previousCode = (await api('/admin/plugins/audit', token)).find(call => call.action === 'SEND_CODE' && call.outcome === 'SUCCEEDED');
   const cooldown = previousCode ? Date.parse(previousCode.at) + 61_000 - Date.now() : 0;
   if (cooldown > 0) await new Promise(resolve => setTimeout(resolve, cooldown));
   const anonymous = await fetch(base + '/admin/plugins'); assert.equal(anonymous.status, 401);
@@ -81,7 +86,7 @@ async function main() {
   report.checks.push('anonymous rejected', 'disabled mode blocks execution');
   const browser = await chromium.launch({ headless: true, channel: 'chrome' });
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
-  await ctx.addInitScript(session => { localStorage.setItem('kp.adminToken', session.accessToken); localStorage.setItem('kp.adminUser', JSON.stringify(session.user)); }, session);
+  await ctx.addInitScript(session => { localStorage.setItem('kp.adminToken', session.accessToken); localStorage.setItem('kp.adminUser', JSON.stringify(session.user)); localStorage.setItem('starry.locale', 'zh-CN'); }, session);
   const page = await ctx.newPage(); page.on('pageerror', error => report.errors.push(error.message));
   async function shot(name) {
     await page.mouse.move(0, 0);
@@ -95,21 +100,24 @@ async function main() {
   }
   try {
     await page.goto(base + '/#/settings/plugins');
-    await page.locator('.mode-control .el-switch').waitFor();
+    await page.locator('.overview__switch').waitFor();
     await shot('desktop-disabled');
-    await page.locator('.mode-control .el-switch').click();
+    await page.locator('.overview__switch').click();
     await page.getByRole('dialog').waitFor(); await shot('desktop-verification');
     await page.locator('input[type=password]').fill(password);
     await page.getByRole('button', { name: '发送验证码', exact: true }).click();
     for (let i = 0; i < 100 && !lastCode(); i++) await new Promise(resolve => setTimeout(resolve, 100));
     assert.ok(lastCode(), 'A real SMTP six-digit challenge was delivered');
     await page.getByPlaceholder('六位验证码').fill(lastCode());
-    await page.getByRole('dialog').locator('.el-checkbox').click();
+    // The box can be ticked only once the agreement has been read to its end.
+    await page.locator('[data-test="agreement-body"]').evaluate(box => box.scrollTo(0, box.scrollHeight));
+    await page.locator('[data-test="plugin-agreement-accept"]:not(.is-disabled)').click();
     const enabled = page.waitForResponse(response => response.url().endsWith('/admin/plugins/developer-mode') && response.request().method() === 'POST');
     await page.getByRole('button', { name: '验证并开启' }).click(); assert.equal((await enabled).status(), 200);
     await page.getByRole('dialog').waitFor({ state: 'hidden' });
     assert.equal((await api('/admin/plugins', token)).developerMode, true);
     report.checks.push('real root password and SMTP code enabled mode through UI');
+    await page.locator('.overview__dot.is-on').waitFor();
     const installed = await api('/admin/plugins', token);
     if (installed.plugins.some(plugin => plugin.id === 'starry-demo')) {
       await api('/admin/plugins/starry-demo/actions/remove', token, 'POST', {});
@@ -134,22 +142,34 @@ async function main() {
     await page.getByRole('button', { name: '执行', exact: true }).click();
     await page.getByText(/执行结果/).waitFor(); await shot('desktop-debug');
     const command = async name => JSON.parse((await api(`/admin/plugins/${pluginId}/debug`, token, 'POST', { command: name, json: '{}' })).json);
-    assert.equal((await command('health')).sdkVersion, '1.1');
+    assert.equal((await command('health')).sdkVersion, '1.2');
     assert.equal((await command('health')).status, 'ok');
     const capabilities = await command('capabilities');
     const script = await fetch(base + capabilities.script);
     assert.equal(script.status, 200); assert.ok((await script.text()).length > 0);
     assert.equal(JSON.parse(await api(`/admin/plugins/${pluginId}/config`, token)).preview, true);
-    report.checks.push('SDK 1.1 health and widget assets after hot reload');
+    report.checks.push('SDK 1.2 health and widget assets after hot reload');
     report.checks.push('real JAR installed without execution', 'start, configuration, reload and debug');
     await page.getByRole('dialog').locator('.el-dialog__headerbtn').click();
     await page.getByRole('tab', { name: '运行日志' }).click();
     await page.getByRole('log').waitFor(); await shot('desktop-logs');
     await page.getByRole('tab', { name: '操作审计' }).click();
-    await page.getByRole('cell', { name: 'SUCCEEDED', exact: true }).first().waitFor(); await shot('desktop-audit');
+    // Newest first: the last call was reading the configuration, by its route and with the answer it got.
+    const newest = page.locator('.call').first();
+    await newest.getByText('GET /admin/plugins/{id}/config', { exact: true }).waitFor();
+    await newest.getByText('200', { exact: true }).waitFor();
+    await newest.getByRole('button').click();
+    await newest.locator('.call__details').waitFor(); await shot('desktop-audit');
+    const calls = await api('/admin/plugins/audit?source=MANAGEMENT', token);
+    for (const [action, outcome] of [['DEVELOPER_MODE_ON', 'SUCCEEDED'], ['INSTALL', 'SUCCEEDED'], ['START', 'SUCCEEDED'],
+      ['CONFIGURE', 'SUCCEEDED'], ['RELOAD', 'SUCCEEDED'], ['DEBUG', 'SUCCEEDED'], ['START', 'DENIED']]) {
+      assert.ok(calls.some(call => call.action === action && call.outcome === outcome), `${action} ${outcome} is in the audit`);
+    }
+    assert.ok(!JSON.stringify(calls).includes('"preview":true'), 'A configuration value is not in the audit');
+    report.checks.push('the audit has each management call by its route, with its result and no configuration value');
     for (const width of [390, 768]) {
       await page.setViewportSize({ width, height: 844 });
-      await page.getByRole('tab', { name: '已安装插件' }).click(); await shot(`${width}-plugins`);
+      await page.getByRole('tab', { name: '插件列表' }).click(); await shot(`${width}-plugins`);
       await page.getByRole('tab', { name: '运行日志' }).click(); await page.getByRole('log').waitFor(); await shot(`${width}-logs`);
     }
     const diagnosticState = { ...state, restartRequired: true,
@@ -162,6 +182,8 @@ async function main() {
       for (const width of [1440, 390]) {
         await page.setViewportSize({ width, height: 1000 });
         await page.reload();
+        // The address keeps the tab that was open.
+        await page.getByRole('tab', { name: '插件列表' }).click();
         await page.getByText('需重启', { exact: true }).waitFor();
         assert.equal(await page.getByRole('button', { name: '重载', exact: true }).isDisabled(), true);
         assert.equal(await page.getByRole('button', { name: '调试', exact: true }).isDisabled(), true);
@@ -178,9 +200,9 @@ async function main() {
     assert.equal(state.developerMode, false); assert.equal(state.plugins[0].state, 'STOPPED');
     assert.equal(state.restartRequired, false); assert.deepEqual(state.restartReasons, []);
     await api(`/admin/plugins/${pluginId}/actions/start`, token, 'POST', {}, 403);
-    await page.reload(); await page.locator('.mode-control .el-switch').waitFor();
+    await page.reload(); await page.locator('.overview__switch').waitFor();
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.locator('.mode-control .el-switch').click();
+    await page.locator('.overview__switch').click();
     await page.getByRole('dialog').waitFor(); await shot('mobile-verification');
     report.checks.push('disable stops loaded plugin and blocks further execution', 'desktop/tablet/mobile layouts');
     assert.deepEqual(report.errors, []);

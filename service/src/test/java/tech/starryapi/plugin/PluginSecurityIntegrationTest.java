@@ -3,6 +3,7 @@ package tech.starryapi.plugin;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import static tech.starryapi.plugin.PluginTestSupport.call;
 import java.time.Instant;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
@@ -61,7 +62,7 @@ class PluginSecurityIntegrationTest {
 
     @Test void defaultIsDisabledAndRootPlusEmailCanEnable() {
         assertThat(store.security().block().enabled()).isFalse();
-        var challenge = security.send(actor, "session-one", password).block();
+        var challenge = security.send(actor, "session-one", password, call(PluginAuditEntry.Action.SEND_CODE, "")).block();
         assertThat(code.get()).matches("[0-9]{6}");
         assertThat(challenge.email()).isEqualTo("r***@example.test");
         var state = store.security().block();
@@ -69,33 +70,33 @@ class PluginSecurityIntegrationTest {
         enable(challenge, "session-one", code.get());
         assertThat(store.security().block().enabled()).isTrue();
         assertThat(store.security().block().codeHash()).isNull();
-        assertThat(store.audits("", 0).collectList().block()).noneMatch(a -> a.detail().contains(password) || a.detail().contains(code.get()));
+        assertThat(store.audits(new PluginStore.AuditQuery("", 0, "", "", "", "", 200)).collectList().block()).noneMatch(a -> a.detail().contains(password) || a.detail().contains(code.get()));
     }
 
     @Test void ordinaryAdminAndEnvironmentTokenCannotEnable() {
         for (String id : new String[] {"other-admin", "env-admin"}) {
             var other = new AdminPrincipal(id, "admin", "ADMIN", null, false);
-            assertThatThrownBy(() -> security.send(other, "session", password).block()).isInstanceOf(ApiException.class);
+            assertThatThrownBy(() -> security.send(other, "session", password, call(PluginAuditEntry.Action.SEND_CODE, "")).block()).isInstanceOf(ApiException.class);
         }
         verifyNoInteractions(mailer);
     }
 
     @Test void incorrectPasswordNeverSendsEmail() {
-        assertThatThrownBy(() -> security.send(actor, "session", "incorrect").block()).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> security.send(actor, "session", "incorrect", call(PluginAuditEntry.Action.SEND_CODE, "")).block()).isInstanceOf(ApiException.class);
         assertThat(store.security().block().failures()).isEqualTo(1);
         verifyNoInteractions(mailer);
     }
 
     @Test void fiveFailuresRemainLockedEvenAfterDisablingMode() {
-        for (int i = 0; i < 5; i++) assertThatThrownBy(() -> security.send(actor, "session", "incorrect").block()).isInstanceOf(ApiException.class);
+        for (int i = 0; i < 5; i++) assertThatThrownBy(() -> security.send(actor, "session", "incorrect", call(PluginAuditEntry.Action.SEND_CODE, "")).block()).isInstanceOf(ApiException.class);
         security.disable(actor).block();
-        assertThatThrownBy(() -> security.send(actor, "session", password).block())
+        assertThatThrownBy(() -> security.send(actor, "session", password, call(PluginAuditEntry.Action.SEND_CODE, "")).block())
             .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.getCode()).isEqualTo("PLUGIN_VERIFICATION_LOCKED"));
         assertThat(store.security().block().failures()).isEqualTo(5);
     }
 
     @Test void challengeCannotBeReplayedOrMovedToAnotherSession() {
-        var challenge = security.send(actor, "session-one", password).block();
+        var challenge = security.send(actor, "session-one", password, call(PluginAuditEntry.Action.SEND_CODE, "")).block();
         assertThatThrownBy(() -> enable(challenge, "session-two", code.get())).isInstanceOf(ApiException.class);
         enable(challenge, "session-one", code.get());
         security.disable(actor).block();
@@ -104,7 +105,7 @@ class PluginSecurityIntegrationTest {
     }
 
     @Test void codeExpiresAndWrongCodeCountsTowardsLockout() {
-        var challenge = security.send(actor, "session-one", password).block();
+        var challenge = security.send(actor, "session-one", password, call(PluginAuditEntry.Action.SEND_CODE, "")).block();
         String wrong = code.get().equals("000000") ? "111111" : "000000";
         assertThatThrownBy(() -> enable(challenge, "session-one", wrong)).isInstanceOf(ApiException.class);
         db.sql("UPDATE plugin_security_state SET expires_at=CURRENT_TIMESTAMP - INTERVAL '1 second'").fetch().rowsUpdated().block();
@@ -113,7 +114,7 @@ class PluginSecurityIntegrationTest {
     }
 
     @Test void rootPasswordAndEmailChangesInvalidateChallenge() {
-        var challenge = security.send(actor, "session-one", password).block();
+        var challenge = security.send(actor, "session-one", password, call(PluginAuditEntry.Action.SEND_CODE, "")).block();
         root.setEmail("changed@example.test");
         assertThatThrownBy(() -> enable(challenge, "session-one", code.get())).isInstanceOf(ApiException.class);
         root.setEmail("root@example.test"); root.setPasswordHash(hasher.hash("new-password", root.getPasswordSalt()));
@@ -122,46 +123,46 @@ class PluginSecurityIntegrationTest {
 
     @Test void mailFailureNeverCreatesUsableChallenge() {
         when(mailer.send(anyString(), anyString())).thenReturn(Mono.error(new IllegalStateException("smtp unavailable")));
-        assertThatThrownBy(() -> security.send(actor, "session-one", password).block()).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> security.send(actor, "session-one", password, call(PluginAuditEntry.Action.SEND_CODE, "")).block()).isInstanceOf(IllegalStateException.class);
         assertThat(store.security().block().delivered()).isFalse();
         assertThat(store.security().block().enabled()).isFalse();
     }
 
     @Test void resendInvalidatesPreviousChallenge() {
-        var first = security.send(actor, "session-one", password).block();
+        var first = security.send(actor, "session-one", password, call(PluginAuditEntry.Action.SEND_CODE, "")).block();
         String original = code.get();
         db.sql("UPDATE plugin_security_state SET sent_at=CURRENT_TIMESTAMP - INTERVAL '61 seconds'").fetch().rowsUpdated().block();
-        var second = security.send(actor, "session-one", password).block();
+        var second = security.send(actor, "session-one", password, call(PluginAuditEntry.Action.SEND_CODE, "")).block();
         assertThatThrownBy(() -> enable(first, "session-one", original)).isInstanceOf(ApiException.class);
         enable(second, "session-one", code.get());
     }
 
     @Test void concurrentSendsCannotBypassCooldown() {
-        var results = Flux.range(0, 8).flatMap(i -> security.send(actor, "session-one", password).map(c -> true).onErrorReturn(false), 8).collectList().block();
+        var results = Flux.range(0, 8).flatMap(i -> security.send(actor, "session-one", password, call(PluginAuditEntry.Action.SEND_CODE, "")).map(c -> true).onErrorReturn(false), 8).collectList().block();
         assertThat(results.stream().filter(Boolean::booleanValue).count()).isEqualTo(1);
         verify(mailer, times(1)).send(anyString(), anyString());
     }
 
     @Test void concurrentVerificationConsumesChallengeExactlyOnce() {
-        var challenge = security.send(actor, "session-one", password).block();
+        var challenge = security.send(actor, "session-one", password, call(PluginAuditEntry.Action.SEND_CODE, "")).block();
         var input = accepted(challenge, code.get());
-        var results = Flux.range(0, 6).flatMap(i -> security.enable(actor, "session-one", input)
+        var results = Flux.range(0, 6).flatMap(i -> security.enable(actor, "session-one", input, mode())
             .thenReturn(true).onErrorReturn(false), 6).collectList().block();
         assertThat(results.stream().filter(Boolean::booleanValue).count()).isEqualTo(1);
     }
 
     @Test void missingRiskAcceptanceIsRejected() {
-        var challenge = security.send(actor, "session-one", password).block();
+        var challenge = security.send(actor, "session-one", password, call(PluginAuditEntry.Action.SEND_CODE, "")).block();
         var agreement = agreements.get(LegalAgreements.Kind.PLUGIN, "zh-CN");
         assertThatThrownBy(() -> security.enable(actor, "session-one", new PluginDtos.Enable(password, challenge.id(),
-            code.get(), false, agreement.version(), agreement.locale(), agreement.sha256())).block())
+            code.get(), false, agreement.version(), agreement.locale(), agreement.sha256()), mode()).block())
             .isInstanceOfSatisfying(ApiException.class,
                 error -> assertThat(error.getCode()).isEqualTo("PLUGIN_RISK_ACCEPTANCE_REQUIRED"));
         assertThat(store.security().block().enabled()).isFalse();
     }
 
     @Test void anAcceptanceOfAnotherTextThanThePluginAgreementIsRejected() {
-        var challenge = security.send(actor, "session-one", password).block();
+        var challenge = security.send(actor, "session-one", password, call(PluginAuditEntry.Action.SEND_CODE, "")).block();
         var agreement = agreements.get(LegalAgreements.Kind.PLUGIN, "zh-CN");
         for (var wrong : java.util.List.of(
             new PluginDtos.Enable(password, challenge.id(), code.get(), true, null, null, null),
@@ -171,7 +172,7 @@ class PluginSecurityIntegrationTest {
             // The digest of the Chinese text does not stand for the English one.
             new PluginDtos.Enable(password, challenge.id(), code.get(), true, agreement.version(), "en-US",
                 agreement.sha256()))) {
-            assertThatThrownBy(() -> security.enable(actor, "session-one", wrong).block())
+            assertThatThrownBy(() -> security.enable(actor, "session-one", wrong, mode()).block())
                 .isInstanceOfSatisfying(ApiException.class,
                     error -> assertThat(error.getCode()).isEqualTo("PLUGIN_AGREEMENT_CHANGED"));
         }
@@ -179,15 +180,19 @@ class PluginSecurityIntegrationTest {
     }
 
     @Test void theAuditNamesTheAgreementThatWasAccepted() {
-        var challenge = security.send(actor, "session-one", password).block();
-        security.enable(actor, "session-one", accepted(challenge, code.get(), "en-US")).block();
+        var challenge = security.send(actor, "session-one", password, call(PluginAuditEntry.Action.SEND_CODE, "")).block();
+        security.enable(actor, "session-one", accepted(challenge, code.get(), "en-US"), mode()).block();
         var english = agreements.get(LegalAgreements.Kind.PLUGIN, "en-US");
         // The audit keeps the rows of earlier tests, so the newest one is this test's.
-        var details = db.sql("SELECT detail FROM plugin_audit WHERE action = 'DEVELOPER_MODE' AND outcome = 'ENABLED'"
+        var details = db.sql("SELECT detail FROM plugin_audit WHERE action = 'DEVELOPER_MODE_ON' AND outcome = 'SUCCEEDED'"
                 + " ORDER BY id DESC LIMIT 1")
             .map(row -> row.get("detail", String.class)).all().collectList().block();
         assertThat(details).singleElement().asString()
-            .contains("plugin agreement accepted (plugin " + english.version() + " en-US sha256:" + english.sha256() + ")");
+            .contains("agreement=", english.version(), "en-US", english.sha256());
+    }
+
+    private static PluginApiCall mode() {
+        return call(PluginAuditEntry.Action.DEVELOPER_MODE_ON, "");
     }
 
     private PluginDtos.Enable accepted(PluginDtos.Challenge challenge, String value) {
@@ -201,6 +206,6 @@ class PluginSecurityIntegrationTest {
     }
 
     private void enable(PluginDtos.Challenge challenge, String session, String value) {
-        security.enable(actor, session, accepted(challenge, value)).block();
+        security.enable(actor, session, accepted(challenge, value), mode()).block();
     }
 }

@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -36,6 +37,8 @@ class PluginHttpStreamTest {
     ApplicationContext host;
     PluginStore store;
     PluginLogs logs;
+    PluginAudit audit;
+    List<PluginAuditEntry> rows;
     AdminSessionService sessions;
     DisposableServer server;
     PluginHostContext context;
@@ -45,6 +48,8 @@ class PluginHttpStreamTest {
         host = mock(ApplicationContext.class);
         store = mock(PluginStore.class);
         logs = new PluginLogs();
+        rows = PluginTestSupport.collectRows(store);
+        audit = PluginTestSupport.audit(store, logs);
         sessions = spy(new AdminSessionService(new ProxyProperties()));
         authorization = new AtomicReference<>();
         var users = mock(AdminUserRepository.class);
@@ -75,7 +80,15 @@ class PluginHttpStreamTest {
             .assertNext(event -> assertThat(text(event)).isEqualTo("data: second\n\n"))
             .verifyComplete();
         assertSessionRevoked();
-        assertThat(logs.list("test-plugin", 0)).noneMatch(e -> e.message().contains("private-query"));
+        audit.flush();
+        assertThat(rows).singleElement().satisfies(row -> {
+            assertThat(row.action()).isEqualTo(PluginAuditEntry.Action.HTTP_STREAM);
+            assertThat(row.target()).isEqualTo("/events");
+            assertThat(row.outcome()).isEqualTo(PluginAuditEntry.Outcome.SUCCEEDED);
+            assertThat(row.status()).isEqualTo(200);
+        });
+        assertThat(logs.list("test-plugin", 0)).anyMatch(entry -> entry.event().equals("HTTP_STREAM") && entry.source().equals("API"));
+        assertThat(logs.list("test-plugin", 0).toString() + rows).doesNotContain("private-query");
     }
 
     @Test void streamingDoesNotUseTheBufferedEightMiBLimit() {
@@ -105,6 +118,24 @@ class PluginHttpStreamTest {
         StepVerifier.create(context.requestStream("GET", "/events", Map.of(), null))
             .expectNextCount(1).thenCancel().verify();
         assertSessionRevoked();
+    }
+
+    /** A plugin that looks at the status and leaves has been answered: the audit has the answer, and not that it gave up. */
+    @Test void theAnswerIsKnownAlsoWhenThePluginLeavesBeforeItsEnd() {
+        server = bind((request, response) -> response.status(request.uri().startsWith("/refused") ? 403 : 200)
+            .send(Flux.concat(Mono.just(Unpooled.copiedBuffer("first", StandardCharsets.UTF_8)), Mono.never()), ignored -> true));
+        context = context(server.port());
+        for (String path : List.of("/events", "/refused")) {
+            assertThat(context.requestStream("GET", path, Map.of(), null).next().block(Duration.ofSeconds(3))).isInstanceOf(PluginHttpEvent.Head.class);
+        }
+        // This one never gets its body, and gives up after a while; it had been answered all the same.
+        assertThatThrownBy(() -> context.request("GET", "/refused", Map.of(), null).timeout(Duration.ofSeconds(1)).block())
+            .hasRootCauseInstanceOf(java.util.concurrent.TimeoutException.class);
+        audit.flush();
+        assertThat(rows).extracting(PluginAuditEntry::action, PluginAuditEntry::target, PluginAuditEntry::outcome, PluginAuditEntry::status).containsExactly(
+            tuple(PluginAuditEntry.Action.HTTP_STREAM, "/events", PluginAuditEntry.Outcome.SUCCEEDED, 200),
+            tuple(PluginAuditEntry.Action.HTTP_STREAM, "/refused", PluginAuditEntry.Outcome.DENIED, 403),
+            tuple(PluginAuditEntry.Action.HTTP_REQUEST, "/refused", PluginAuditEntry.Outcome.DENIED, 403));
     }
 
     @Test void contextRevocationTerminatesActiveStreamAndFutureSubscriptions() {
@@ -173,6 +204,26 @@ class PluginHttpStreamTest {
         } finally { subscription.dispose(); }
     }
 
+    /** An Error out of the plugin's own operators is let through by Reactor, and no signal ever ends the request. The stop does. */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void anErrorInThePluginsOwnOperatorsDoesNotKeepThePluginFromStopping(boolean streamed) throws Exception {
+        if (streamed) streamingServer();
+        else {
+            server = bind((request, response) -> response.sendString(Mono.just("{}")));
+            context = context(server.port());
+        }
+        var thrown = new CountDownLatch(1);
+        Runnable broken = () -> { thrown.countDown(); throw new NoClassDefFoundError("private-class"); };
+        if (streamed) context.requestStream("GET", "/events", Map.of(), null).doOnNext(event -> broken.run()).subscribe(event -> {}, ignored -> {});
+        else context.request("GET", "/status", Map.of(), null).doOnNext(answer -> broken.run()).subscribe(answer -> {}, ignored -> {});
+        assertThat(thrown.await(3, TimeUnit.SECONDS)).isTrue();
+        var report = context.cleanup(Duration.ofSeconds(2));
+        assertThat(report.pendingRequests()).isZero();
+        assertThat(report.complete()).isTrue();
+        assertSessionRevoked();
+    }
+
     private DisposableServer bind(java.util.function.BiFunction<reactor.netty.http.server.HttpServerRequest,
         reactor.netty.http.server.HttpServerResponse, org.reactivestreams.Publisher<Void>> handler) {
         return HttpServer.create().host("127.0.0.1").port(0)
@@ -190,7 +241,8 @@ class PluginHttpStreamTest {
 
     private PluginHostContext context(int port) {
         return new PluginHostContext(new PluginStore.Installed("test-plugin", "1", "", "", "", 1, false, "{}", Instant.now()),
-            host, store, logs, Path.of("."), URI.create("http://127.0.0.1:" + port + "/"), new ObjectMapper());
+            host, store, logs, new PluginApiObserver("test-plugin", audit, logs, PluginTestSupport.routes()), Path.of("."),
+            URI.create("http://127.0.0.1:" + port + "/"), new ObjectMapper());
     }
 
     private void assertSessionRevoked() {

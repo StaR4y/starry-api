@@ -763,6 +763,10 @@ public class OpenAiUpstreamClient {
                 ? OpenAiAccountTestClient.DEFAULT_CODEX_TEST_MODEL
                 : OpenAiAccountTestClient.DEFAULT_OPENAI_TEST_MODEL;
         }
+        if (AccountPlatforms.isPluginBound(account)) {
+            // A plugin knows its own model names and prefixes; it is asked for the model as routing named it.
+            return cleaned;
+        }
         String lower = cleaned.toLowerCase(Locale.ROOT);
         if (lower.startsWith("openai-compatible/")) {
             return cleaned.substring("openai-compatible/".length());
@@ -796,6 +800,7 @@ public class OpenAiUpstreamClient {
     ) {
         if (AccountPlatforms.isCodex(account)
             || AccountPlatforms.isDeepSeek(account)
+            || AccountPlatforms.isPluginBound(account)
             || isOfficialOpenAiBaseUrl(account)
             || !isModelNotFound(error)) {
             return Mono.error(error);

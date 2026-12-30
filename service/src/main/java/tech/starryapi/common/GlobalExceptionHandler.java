@@ -36,8 +36,7 @@ public class GlobalExceptionHandler {
         HttpStatusCode status = exception.getStatusCode();
         LegacyStatus legacy = LEGACY_STATUS.get(status.value());
         HttpStatus resolvedStatus = HttpStatus.resolve(status.value());
-        String code = legacy != null ? legacy.code()
-            : resolvedStatus == null ? "HTTP_" + status.value() : resolvedStatus.name();
+        String code = codeOf(status);
         String message = exception.getReason();
         if (exception instanceof NoResourceFoundException && message != null) {
             // Spring Framework 7 appends " for request '<full URL>'" (including the client-supplied Host) to this reason.
@@ -48,6 +47,13 @@ public class GlobalExceptionHandler {
                 : resolvedStatus == null ? code : resolvedStatus.getReasonPhrase();
         }
         return ResponseEntity.status(status).body(ApiResponse.error(code, message));
+    }
+
+    /** The error code of an answer that is told by its HTTP status alone. */
+    public static String codeOf(HttpStatusCode status) {
+        LegacyStatus legacy = LEGACY_STATUS.get(status.value());
+        HttpStatus resolvedStatus = HttpStatus.resolve(status.value());
+        return legacy != null ? legacy.code() : resolvedStatus == null ? "HTTP_" + status.value() : resolvedStatus.name();
     }
 
     /**

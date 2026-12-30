@@ -342,6 +342,11 @@ html[data-ui-chrome='editorial'] body:has(.layout) .el-button:not(.el-button--pr
   box-shadow: 0 0 0 1px var(--kp-primary) inset !important;
 }
 
+/* 链接样子的按钮（<el-button tag="a">）不要浏览器默认的下划线 */
+a.el-button {
+  text-decoration: none;
+}
+
 /* Element Plus 按钮交互与视觉优化：去除交互时背景色变动，采用亮度与边框发光反馈 */
 .el-button {
   border-radius: var(--el-border-radius-base) !important;

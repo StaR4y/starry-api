@@ -33,8 +33,8 @@ class PluginResourceScopeTest {
         assertThat(closed).isTrue();
         assertThat(scope.failures()).isEqualTo(1);
         assertThat(scope.pending()).isZero();
-        assertThat(logs.list("test-plugin", 0)).anyMatch(e -> e.message().contains("RESOURCE_CLOSE_FAILED"))
-            .noneMatch(e -> e.message().contains("private-resource-value"));
+        assertThat(logs.list("test-plugin", 0)).anyMatch(e -> e.event().equals("RESOURCE_CLOSE_FAILED"))
+            .noneMatch(e -> e.toString().contains("private-resource-value"));
     }
 
     @Test void resourcesOfferedAfterRevocationAreRejectedAndClosed() {

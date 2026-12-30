@@ -285,7 +285,7 @@ text() {
       reset_locked_note) printf '注意：数据管理已被锁定，站点正处于维护模式，所有登录都会返回 503。新密码解决不了这个问题；请先按运维手册「恢复被锁定的数据管理」处理: %s' "$1" ;;
       reset_intro) printf '将为 Root 账号（%s）重置密码：' "$1" ;;
       reset_point_1) printf '生成一个新的随机临时密码，只显示这一次；' ;;
-      reset_point_2) printf '下次登录时必须先修改密码（12–128 个字符）；' ;;
+      reset_point_2) printf '下次登录时必须先修改密码（10–128 个字符）；' ;;
       reset_point_3) printf '重启服务（约几秒到一两分钟），期间无法访问；所有控制台会话都会被登出；' ;;
       reset_point_4) printf '数据管理安全密钥不受影响（它本来就无法重置）。' ;;
       reset_prompt) printf '输入 RESET 并回车以继续: ' ;;
@@ -347,7 +347,7 @@ text() {
       reset_locked_note) printf 'Note: data management is locked, so the site is in maintenance mode and every login returns 503. A new password does not change that; first follow "Recovering locked data management" (恢复被锁定的数据管理) in the operations guide: %s' "$1" ;;
       reset_intro) printf 'This resets the password of the Root account (%s):' "$1" ;;
       reset_point_1) printf 'a new random temporary password is generated and shown once;' ;;
-      reset_point_2) printf 'it must be changed at the next login (12-128 characters);' ;;
+      reset_point_2) printf 'it must be changed at the next login (10-128 characters);' ;;
       reset_point_3) printf 'the service restarts (a few seconds up to a minute or two) and is unreachable meanwhile; every console session is logged out;' ;;
       reset_point_4) printf 'the data-management security key is not affected (it cannot be reset).' ;;
       reset_prompt) printf 'Type RESET and press Enter to continue: ' ;;

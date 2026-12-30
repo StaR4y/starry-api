@@ -965,7 +965,7 @@ public class DefaultSourceTierPlanner implements TierRuntime.Planner {
         if (!config.stickySessions() || !bindings.enabled()) {
             return null;
         }
-        return TierSessionKeys.resolve(request.keyId(), modelKey, request.sessionName(), request.upstreamRequest())
+        return TierSessionKeys.resolve(request.keyId(), modelKey, request.sessionName(), request.sessionBody())
             .map(key -> new TierPlan.Session(key, TierSessionKeys.bindingKey(vendor, modelKey, key), mode == TierPlan.Mode.AUTO))
             .orElse(null);
     }

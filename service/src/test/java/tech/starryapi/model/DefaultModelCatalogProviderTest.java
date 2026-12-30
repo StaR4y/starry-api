@@ -19,7 +19,9 @@ class DefaultModelCatalogProviderTest {
                 "gpt-6-astra",
                 "claude-4-sonnet",
                 "claude-opus-4.8",
-                "anthropic/claude-3-haiku-20240307",
+                "anthropic/claude-sonnet-4-5",
+                "openai/gpt-5.3-codex",
+                "google/gemini-3-pro-preview",
                 "google/gemini-3.7-flash",
                 "deepseek-chat",
                 "deepseek-reasoner"

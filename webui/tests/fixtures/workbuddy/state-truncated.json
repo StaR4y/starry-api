@@ -1,0 +1,139 @@
+{
+ "ok": true,
+ "plugin": {
+  "version": "1.0.0",
+  "sdkVersion": "1.1",
+  "hostSupport": true,
+  "registered": true,
+  "note": ""
+ },
+ "vendor": {
+  "name": "WorkBuddy",
+  "modelPrefix": "workbuddy-"
+ },
+ "settings": {
+  "autoSync": true,
+  "syncIntervalMinutes": 360,
+  "refreshAheadMinutes": 60,
+  "loginProxyChannelId": "",
+  "allowDataUse": false
+ },
+ "accounts": [
+  {
+   "accountId": "wb-10001",
+   "uid": "10001",
+   "nickname": "测试用户",
+   "site": "cn",
+   "realm": "cn",
+   "enterprise": false,
+   "status": "ok",
+   "statusNote": "",
+   "expiresAt": "2027-01-09T04:00:00Z",
+   "lastRefreshAt": "2026-11-10T04:00:00Z",
+   "lastUsedAt": null,
+   "credits": {
+    "remaining": 80,
+    "total": 100,
+    "checkedAt": "2026-11-10T04:00:00Z"
+   },
+   "models": 2,
+   "hostRegistered": true
+  },
+  {
+   "accountId": "wb-user0",
+   "uid": "user0",
+   "nickname": "昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵",
+   "site": "cn",
+   "realm": "cn",
+   "enterprise": false,
+   "status": "error",
+   "statusNote": "错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错",
+   "expiresAt": "2026-11-20T04:00:00Z",
+   "lastRefreshAt": null,
+   "lastUsedAt": null,
+   "credits": null,
+   "models": 0,
+   "hostRegistered": true
+  },
+  {
+   "accountId": "wb-user1",
+   "uid": "user1",
+   "nickname": "昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵昵",
+   "site": "cn",
+   "realm": "cn",
+   "enterprise": false,
+   "status": "error",
+   "statusNote": "错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错错",
+   "expiresAt": "2026-11-20T04:00:00Z",
+   "lastRefreshAt": null,
+   "lastUsedAt": null,
+   "credits": null,
+   "models": 0,
+   "hostRegistered": true
+  }
+ ],
+ "accountsTruncated": true,
+ "accountsTotal": 151,
+ "logins": [
+  {
+   "loginId": "650be1aa-e760-4bf7-b4ea-6cddbb47cdf2",
+   "site": "cn",
+   "status": "done",
+   "startedAt": "2026-11-10T04:00:00Z",
+   "expiresAt": "2026-11-10T04:15:00Z",
+   "message": "登录成功",
+   "accountId": "wb-10001"
+  }
+ ],
+ "models": {
+  "count": 161,
+  "enabled": 161,
+  "unpriced": [
+   "extra-0",
+   "extra-1",
+   "extra-2",
+   "extra-3",
+   "extra-4",
+   "extra-5",
+   "extra-6",
+   "extra-7",
+   "extra-8",
+   "extra-9"
+  ],
+  "unpricedCount": 120,
+  "offline": [
+   "fast-model",
+   "balanced-model",
+   "deep-model",
+   "primary-model",
+   "default-model",
+   "hy4-preview",
+   "hy4-preview-x",
+   "hy3-x",
+   "hy3-preview",
+   "deepseek-v4-flash"
+  ],
+  "offlineCount": 159,
+  "lastSyncAt": "2026-11-10T04:00:00Z",
+  "lastSyncOk": true,
+  "lastSyncNote": "",
+  "hostCatalogRoom": 339
+ },
+ "activity": [
+  {
+   "at": "2026-11-10T04:00:00Z",
+   "level": "warn",
+   "text": "活动 299 长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长"
+  },
+  {
+   "at": "2026-11-10T04:00:00Z",
+   "level": "warn",
+   "text": "活动 298 长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长"
+  },
+  {
+   "at": "2026-11-10T04:00:00Z",
+   "level": "warn",
+   "text": "活动 297 长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长"
+  }
+ ]
+}

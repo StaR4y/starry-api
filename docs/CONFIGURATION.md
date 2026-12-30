@@ -22,7 +22,7 @@ Starry API 的运行时配置主要来自**环境变量**，由 `service/src/mai
 | `STARRY_RATE_LIMIT_PER_MINUTE` | `120` | 每个 API Key 每分钟请求上限，`0` 表示不限制 |
 | `STARRY_WEBUI_URL` | 空 | 控制台的**公开地址**，如 `https://你的域名/#/login`。启动日志会显示它。**注册验证邮件和 SMTP 验证邮件里的链接也用它生成**；不设置时这些链接会退回到请求里的 `Host` 头，而这个头可以被伪造。鲸鱼助手引用使用文档时，也用它的协议、主机和端口替换文档里的 `{{site_url}}` 和 `{{api_base_url}}`。**不设置时助手不会替换，也不读 `Host` 头**，只请用户换成自己浏览器里看到的地址 |
 | `STARRY_SOURCE_URL` | `https://github.com/StaR4y/starry-api` | 新部署的 Root 确认「许可条款与部署协议」时看到的源码地址（AGPL-3.0 第 13 条）。**运行修改过的代码时必须改成你自己的源码地址**，见[源代码与许可证](#源代码与许可证) |
-| `JAVA_OPTS` | `-Xms64m -Xmx768m -XX:MaxDirectMemorySize=256m -XX:+ExitOnOutOfMemoryError -XX:G1PeriodicGCInterval=300000 -XX:-G1PeriodicGCInvokesConcurrent -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30`（Compose / 安装脚本） | JVM 参数，见下 |
+| `JAVA_OPTS` | `-Xms64m -Xmx768m -XX:MaxDirectMemorySize=256m -XX:+ExitOnOutOfMemoryError -XX:+UseG1GC -XX:G1PeriodicGCInterval=30000 -XX:-G1PeriodicGCInvokesConcurrent -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30`（Compose / 安装脚本） | JVM 参数，见下 |
 | `SERVICE_MEM_LIMIT` | `2g` | Compose 里服务容器的内存上限 |
 
 ---
@@ -40,14 +40,17 @@ Starry API 的运行时配置主要来自**环境变量**，由 `service/src/mai
 **内存预算**：Compose 文件现在默认带上下面这套参数，并给服务容器设了 `2g` 上限和健康检查：
 
 ```bash
-JAVA_OPTS="-Xms64m -Xmx768m -XX:MaxDirectMemorySize=256m -XX:+ExitOnOutOfMemoryError -XX:G1PeriodicGCInterval=300000 -XX:-G1PeriodicGCInvokesConcurrent -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30"
+JAVA_OPTS="-Xms64m -Xmx768m -XX:MaxDirectMemorySize=256m -XX:+ExitOnOutOfMemoryError -XX:+UseG1GC -XX:G1PeriodicGCInterval=30000 -XX:-G1PeriodicGCInvokesConcurrent -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30"
 ```
 
 各参数的作用：
 
 - `-Xms64m`：初始堆从小开始。空闲时真正存活的对象只有约 40 MiB，写成 `-Xms256m` 会让 256 MiB 的堆一直占着。
-- `-XX:G1PeriodicGCInterval=300000 -XX:-G1PeriodicGCInvokesConcurrent`：如果 5 分钟内没有发生过任何 GC（也就是服务基本空闲），做一次完整回收并把空出来的堆**还给操作系统**。没有它，一次突发流量撑大的堆会一直留着。
+- `-XX:+UseG1GC`：写明用 G1。只有 1 核，或可用内存不到约 1.8 GB 时，JVM 会自己换成 Serial GC，下一条就不起作用了。
+- `-XX:G1PeriodicGCInterval=30000 -XX:-G1PeriodicGCInvokesConcurrent`：30 秒内没有发生过任何 GC 时，做一次完整回收并把空出来的堆**还给操作系统**。不要调大：流量小的时候每一两分钟仍会有一次 GC，间隔太长就一直等不到，一次突发流量撑大的堆会一直留着。
 - `-XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30`：回收后最多保留 30% 的空闲堆，其余归还。
+
+`.env` 里写了 `JAVA_OPTS` 就会整条替换上面的默认值。旧安装脚本写入的 `JAVA_OPTS=-XX:MaxRAMPercentage=75.0` 请删掉。
 
 `-XX:+ExitOnOutOfMemoryError` 很重要：一旦发生 `OutOfMemoryError`，JVM 会**直接退出**，由 `restart: unless-stopped` 拉起。没有它，进程会带着已经坏掉的线程继续运行、不再响应，而 Docker 只会在进程退出时才重启容器。想在故障后留下堆转储，可以追加 `-XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/app/backups`（注意磁盘空间）。
 
@@ -93,7 +96,7 @@ PostgreSQL 17 是生产基线。服务用 JDBC 跑 Flyway 迁移，用 R2DBC 跑
 | `POSTGRES_MIGRATION_PASSWORD` | 空 | 迁移角色密码；可信的本机开发之外必填 |
 | `POSTGRES_BOOTSTRAP_PASSWORD` | 无 | **仅 Compose 使用**：集群超级用户 `starry_api_bootstrap` 的密码。应用从不使用该角色。请当作数据库「破窗」凭据保管，并在有审计的维护流程里轮换 |
 | `POSTGRES_POOL_INITIAL_SIZE` | `4` | R2DBC 连接池初始大小 |
-| `POSTGRES_POOL_MAX_SIZE` | `20` | 连接池最大值；请对照服务器的连接预算设置 |
+| `POSTGRES_POOL_MAX_SIZE` | `20` | 连接池最大值；请对照服务器的连接预算设置。内存 2 GB 及以下的服务器用 `10` |
 | `POSTGRES_POOL_MAX_ACQUIRE_TIME` | `5s` | 从池里取连接的最长等待 |
 | `POSTGRES_POOL_MAX_CREATE_CONNECTION_TIME` | `5s` | 建立连接的最长时间 |
 | `POSTGRES_POOL_MAX_LIFE_TIME` | `2h` | 池中连接的最长寿命 |
@@ -109,7 +112,7 @@ PostgreSQL 17 是生产基线。服务用 JDBC 跑 Flyway 迁移，用 R2DBC 跑
 | --- | --- | --- |
 | `POSTGRES_SHM_SIZE` | `256mb` | PostgreSQL 容器的共享内存 |
 | `POSTGRES_MAX_CONNECTIONS` | `100` | 服务端连接上限；要为迁移、维护、监控预留 |
-| `POSTGRES_SHARED_BUFFERS` | `256MB` | 共享缓冲区缓存 |
+| `POSTGRES_SHARED_BUFFERS` | `256MB` | 共享缓冲区缓存。内存 2 GB 及以下的服务器用 `128MB` |
 | `POSTGRES_EFFECTIVE_CACHE_SIZE` | `768MB` | 规划器对 PostgreSQL + 操作系统页缓存可用内存的估计，**不会实际分配内存** |
 | `POSTGRES_WORK_MEM` | `4MB` | 每个排序 / 哈希操作的内存上限；一条查询可能多次使用 |
 | `POSTGRES_MAINTENANCE_WORK_MEM` | `64MB` | 维护操作可用内存 |
@@ -195,8 +198,8 @@ Starry API 以 **AGPL-3.0-only** 发布，全文和第三方说明见仓库根�
 - ZIP 的导出和导入用 `database.dump` 作为归档条目。归档**只含应用 schema `starry_api`**；只追加的 `starry_security` 审计 / 发件箱 schema 被故意排除，这样恢复应用数据不会抹掉之后的安全证据。
 - 备份取 PostgreSQL 会话级**共享**咨询锁，恢复取对应的**排他**锁，所以跨实例的维护操作也受约束：冲突的跨实例维护会被拒绝，而不是让备份和恢复快照互相重叠。
 - 导入只接受 PostgreSQL 17 的自定义归档：TOC 标明数据库和 schema 为 `starry_api`，含 `flyway_schema_history` 和必需的核心表，且没有来自其他 schema 的对象。然后 `pg_restore --clean --single-transaction` 替换该 schema。这与固定的 PostgreSQL 17 客户端匹配，故意比「接受任何 PostgreSQL 自定义归档」更严格。
-- 恢复期间，迁移连接会撤销 `starry_api_runtime` 的 `CONNECT`，终止现有 `starry_api` 后端连接，从静默的数据库创建回滚备份，并在恢复完成前保持运行时连接禁用。重新开放访问前，同一个所有者会话会要求 **Flyway V1–V33** 的成功历史（版本、脚本名、迁移类型、校验和）与恢复前捕获的完全一致；校验所有必需的核心关系；验证不可变的 `application_root_user_id` 标记解析到恰好一个已启用的 `ADMIN` Root；检查 V5 熔断纪元列、设置和有效的支撑索引；校验外部安全 schema 的只追加触发器、最小权限 ACL 和无密钥列；然后运行 `ANALYZE`，避免新恢复的表带着空的规划器统计服务流量。旧历史、未知的未来迁移、改名的脚本和校验和不匹配都会被拒绝。
-- V29（号源分级）新增 `source_tier_vendors`、`source_tiers`、`source_tier_members`、`source_tier_member_models`、`source_tier_pair_gates` 五张表，它们属于必需的核心关系，缺任何一张的归档都会被拒绝。V30 只更新「使用文档」里还没被改过的默认教程，不加表。V31 给 `request_logs` 加 `withheld_input_tokens`、`withheld_output_tokens` 两列（网关扣下的中转应答令牌，算运营者的成本），不加表。V32 给 `source_tier_member_models` 加可空的 `max_output_tokens` 列（中转映射的最大输出），不加表。V33 精简「使用文档」的默认教程：「开始使用」分类删掉四篇、另两篇改写成短文，其余教程润色中文措辞，都只处理还没被改过的教程，不加表。V32 及更早的备份升级后不能再从控制台恢复，所以**升级完成后请立即重新备份**。
+- 恢复期间，迁移连接会撤销 `starry_api_runtime` 的 `CONNECT`，终止现有 `starry_api` 后端连接，从静默的数据库创建回滚备份，并在恢复完成前保持运行时连接禁用。重新开放访问前，同一个所有者会话会要求 **Flyway V1–V35** 的成功历史（版本、脚本名、迁移类型、校验和）与恢复前捕获的完全一致；校验所有必需的核心关系；验证不可变的 `application_root_user_id` 标记解析到恰好一个已启用的 `ADMIN` Root；检查 V5 熔断纪元列、设置和有效的支撑索引；校验外部安全 schema 的只追加触发器、最小权限 ACL 和无密钥列；然后运行 `ANALYZE`，避免新恢复的表带着空的规划器统计服务流量。旧历史、未知的未来迁移、改名的脚本和校验和不匹配都会被拒绝。
+- V29（号源分级）新增 `source_tier_vendors`、`source_tiers`、`source_tier_members`、`source_tier_member_models`、`source_tier_pair_gates` 五张表，它们属于必需的核心关系，缺任何一张的归档都会被拒绝。V30 只更新「使用文档」里还没被改过的默认教程，不加表。V31 给 `request_logs` 加 `withheld_input_tokens`、`withheld_output_tokens` 两列（网关扣下的中转应答令牌，算运营者的成本），不加表。V32 给 `source_tier_member_models` 加可空的 `max_output_tokens` 列（中转映射的最大输出），不加表。V33 精简「使用文档」的默认教程：「开始使用」分类删掉四篇、另两篇改写成短文，其余教程润色中文措辞，都只处理还没被改过的教程，不加表。V34 给插件审计表 `plugin_audit` 加列，不加表。V33 及更早的备份升级后不能再从控制台恢复，所以**升级完成后请立即重新备份**。
 - 如果传入的 `pg_restore` 已提交但任何后置条件失败，服务会**自动还原恢复前的备份**，并再次校验和分析；回滚失败会作为被抑制的诊断信息保留。`CONNECT` 在 `finally` 里恢复，失败的恢复也一样。
 - 只要本实例进入过恢复隔离窗口，就会清空所有源自数据库的缓存和会话；其他实例在它们的 PostgreSQL 通知监听器重连时做同样的事。缓存代数防止更早的在途刷新在失效后重新填充状态。号源分级配置是例外：它立即重新读取、但不先清空，读取失败时继续使用原来的配置，30 秒内重试；清空会让所有请求在读取期间被拒绝，包括没有配置分级的厂商。更早开始的读取之后总会再读一次，不会留下恢复前的数据。**管理员和用户应预期在途请求会失败，且管理员会话在恢复后需要重新登录。**
 - 数据管理安全目前要求**恰好一个活动服务实例**：校验值 / 锁定状态和动作授权是实例本地的，不要在多副本或滚动重叠部署里启用。完整的恢复步骤见 [运维手册](OPERATIONS.md#恢复被锁定的数据管理)。
@@ -224,7 +227,7 @@ Starry API 以 **AGPL-3.0-only** 发布，全文和第三方说明见仓库根�
 | 变量 | 默认值 | 说明 |
 | --- | --- | --- |
 | `STARRY_MODEL_PRICING_REMOTE_REFRESH_ENABLED` | `true` | 是否从配置的远程源刷新厂商标价（美元）目录 |
-| `STARRY_MODEL_PRICING_SYNC_CATALOG_IDS` | `false` | 把价格库里新发布的一线聊天模型追加进托管目录。已停用的 ID 不会被重新启用 |
+| `STARRY_MODEL_PRICING_SYNC_CATALOG_IDS` | `true` | 把价格库里新发布的一线聊天/Responses 模型追加进托管目录并更新上下文窗口。已停用的 ID 不会被重新启用 |
 | `STARRY_MODEL_PRICING_SOURCE_URL` | `Wei-Shaw/model-price-repo` 的 raw JSON | 兼容 LiteLLM 的模型价格目录地址 |
 | `STARRY_MODEL_PRICING_CHECKSUM_URL` | 对应的 `.sha256` 文件 | 替换当前目录前使用的 SHA-256 文档 |
 | `STARRY_MODEL_PRICING_REFRESH_INTERVAL` | `PT10M` | 两次经校验的刷新之间的间隔 |
@@ -261,8 +264,8 @@ OpenAI、Codex、Anthropic、DeepSeek 的凭据作为上游账号记录**保存�
 | `STARRY_QUOTA_RESET` | `1h` | 上游报告额度耗尽、而账号没有明确重置时间时，分配的默认总额度重置时长 |
 | `STARRY_PROBABILISTIC_RETRY` | `0.1` | 提前探测一个冷却中账号的概率 |
 | `STARRY_MAX_REQUEST_BODY_BYTES` | `10485760` | 单个入站请求体最大字节数（10 MiB）。JSON 请求体另外最多嵌套 500 层（Jackson 3 的上限），更深的返回 `400` |
-| `STARRY_PROXY_PROMPTINJECTION_ENABLED` | `true` | 是否允许插件注册的提示词注入来源在请求派发前追加 system 段落。置为 `false` 后所有 provider 被忽略，请求原样转发，不需要卸载插件 |
-| `STARRY_PROXY_PROMPTINJECTION_MAXBYTES` | `65536` | 单次请求注入文本的字节上限；超出的段落被跳过并记一条 WARN，不会截断成半句话 |
+| `STARRY_PROXY_PROMPTINJECTION_ENABLED` | `true` | 是否允许插件注册的提示词注入来源在请求派发前往请求里追加提示词段落（system 提示词或用户消息）。置为 `false` 后所有 provider 被忽略，请求原样转发，不需要卸载插件 |
+| `STARRY_PROXY_PROMPTINJECTION_MAXBYTES` | `65536` | 单次请求注入文本的字节上限，所有 provider、所有位置合计；放不下的段落整段跳过（同一来源一分钟最多记一条 WARN），不会截断成半句话 |
 | `STARRY_PROXY_MAX_INFLIGHT_BODY_BYTES` | 自动（最大堆的 1/4） | **同时在处理的**代理请求体字节数总上限。一个请求会被缓冲、解析成 JSON 树并保留到上游返回，慢模型可能是几分钟，所以并发 × 请求体大小会直接吃堆。超过上限的新请求立刻得到 `503 PROXY_OVERLOADED` 和 `Retry-After: 1`（SDK 会自动重试），而不是把整个服务拖到内存溢出。单个比整个上限还大的请求在没有其他请求时仍会放行 |
 | `STARRY_RESPONSES_STATE_MAX_TOTAL_BYTES` | `67108864`（64 MiB） | `/v1/responses` 为支持 `previous_response_id` 而保存的对话历史，**压缩后**占用的总字节上限，超出按最旧优先淘汰 |
 | `STARRY_RESPONSES_STATE_MAX_ENTRY_BYTES` | `8388608`（8 MiB） | 单条历史压缩后的上限，更大的不保存 |

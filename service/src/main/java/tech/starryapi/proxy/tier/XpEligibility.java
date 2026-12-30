@@ -54,7 +54,8 @@ import tools.jackson.databind.JsonNode;
  *       fingerprint of what it is now;
  *   <li>the request has no feature the relay cannot carry and the native accounts of the route can ({@link FeaturePolicy},
  *       the route's baseline being that of its native cells);
- *   <li>the request, made into the relay's Chat body, passes the sanitizer, the canonicalizer and the strict lint;
+ *   <li>the request, made into the relay's Chat body (with the text plugins add to its prompt), passes the sanitizer, the
+ *       canonicalizer and the strict lint;
  *   <li>it fits the window of the mapping, and is smaller than any prompt this node has seen the relay refuse for its
  *       length ({@link XpLearnedLimits}); the window is measured on the prompt alone, except that a relay whose mapping states
  *       a maximum output is sent the output limit that the maximum allows when the client wrote none, if the window holds that
@@ -315,7 +316,7 @@ final class XpEligibility {
         Map<String, List<Eligible>> eligible = new LinkedHashMap<>();
         List<XpSkip> skips = new ArrayList<>();
         // What the relays that broke off this session's answers are kept from it by; the same name the facade writes them under.
-        String session = TierSessionKeys.resolve(request.keyId(), modelKey, request.sessionName(), request.upstreamRequest())
+        String session = TierSessionKeys.resolve(request.keyId(), modelKey, request.sessionName(), request.sessionBody())
             .orElse(null);
         boolean open = false;
         for (Member member : members) {
@@ -526,15 +527,20 @@ final class XpEligibility {
     /**
      * The body for one set of settings, made from the request as it is reserved (the Responses entry's body is converted
      * from that one) and from what the original body says about reasoning and tool search. The output limit is the one of the
-     * request, unless {@code output} says what a relay is given for a limit the gateway chose ({@link Outputs}). A body
-     * that cannot be made, or does not pass the lint, is a conversion this member cannot serve; a defect in the conversion
+     * request, unless {@code output} says what a relay is given for a limit the gateway chose ({@link Outputs}). What plugins
+     * add to the prompt is put into the body of a Messages or Gemini request here ({@link TierEntryFacts#prompted}): their
+     * conversion was made of the original, which the injection did not see, and the body is the sanitized and canonical one
+     * (the sanitizer tells the billing header of Claude Code from the rest of the system prompt by the text the conversion made
+     * of it, and the canonicalizer decides which message is the last of the user). It is done before the lint and the estimate,
+     * so that the body that is judged, measured against the window, reserved for and sent is one and the same. A body that
+     * cannot be made, or does not pass the lint, is a conversion this member cannot serve; a defect in the conversion
      * costs the request its relays, not the request. (The names of the functions of a Gemini request are held to what the
      * upstreams of the other vendors take by the policy, as a feature, and not here: they are the client's, not a defect.)
      */
     private static Built build(ChatSource chat, TierEntryFacts facts, Settings settings, long output) {
         try {
-            Wire wire = ChatCanonicalizer.canonicalize(
-                ChatWireSanitizer.sanitize(chat.get(output), facts.entryDigest(), settings, null), settings);
+            Wire wire = facts.prompted(ChatCanonicalizer.canonicalize(
+                ChatWireSanitizer.sanitize(chat.get(output), facts.entryDigest(), settings, null), settings));
             List<String> problems = StrictChatLint.problems(wire.body());
             return new Built(wire, problems, problems.isEmpty() ? RelayUsageNormalizer.estimateInputTokens(wire.body()) : 0);
         } catch (RuntimeException failure) {

@@ -1,0 +1,1 @@
+On the class path of the host and in no plugin: a plugin must not serve it as its own.

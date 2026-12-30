@@ -67,6 +67,48 @@ public final class AccountPlatforms {
         return isOpenAiApiKey(account) && !isOfficialOpenAiApiKey(account);
     }
 
+    /**
+     * An OpenAI-compatible API key that is reached over the network: what the generic compatible pool, the tiers and the
+     * relays are made of. A {@linkplain #isPluginBound plugin-bound} account is compatible in every other respect (it is
+     * tested, shown and limited like one) but only the plugin that owns it can serve a request, so it is none of those.
+     */
+    public static boolean isGenericOpenAiCompatibleApiKey(ProxyAccountEntity account) {
+        return isOpenAiCompatibleApiKey(account) && !isPluginBound(account);
+    }
+
+    private static final String PLUGIN_BASE_URL_PREFIX = "plugin://";
+
+    /** Whether the account's Base URL is {@code plugin://<owner>/...}: a plugin answers its requests, and none goes over the network. */
+    public static boolean isPluginBound(ProxyAccountEntity account) {
+        return account != null && isPluginBaseUrl(account.getBaseUrl());
+    }
+
+    /** {@link #isPluginBound} for a Base URL: the scheme is {@code plugin}, in any case, after the blanks the URL may start with. */
+    public static boolean isPluginBaseUrl(String baseUrl) {
+        if (baseUrl == null) {
+            return false;
+        }
+        int start = 0;
+        while (start < baseUrl.length() && Character.isWhitespace(baseUrl.charAt(start))) {
+            start++;
+        }
+        return baseUrl.regionMatches(true, start, PLUGIN_BASE_URL_PREFIX, 0, PLUGIN_BASE_URL_PREFIX.length());
+    }
+
+    /** The owner (the id of the plugin) a {@code plugin://<owner>/...} Base URL names, in lower case; null for any other URL. */
+    public static String pluginOwner(String baseUrl) {
+        if (!isPluginBaseUrl(baseUrl)) {
+            return null;
+        }
+        int start = baseUrl.indexOf("//") + 2;
+        int end = start;
+        while (end < baseUrl.length() && "/?#".indexOf(baseUrl.charAt(end)) < 0) {
+            end++;
+        }
+        String owner = baseUrl.substring(start, end).trim();
+        return owner.isEmpty() ? null : owner.toLowerCase(Locale.ROOT);
+    }
+
     public static boolean isOpenAi(String provider, String authMethod) {
         String providerKey = key(provider);
         String authKey = key(authMethod);

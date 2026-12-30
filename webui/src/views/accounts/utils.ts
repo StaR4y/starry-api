@@ -6,6 +6,7 @@ import { t } from '@/i18n';
  * 收敛的重复定义，实现与原逐字一致，仅供 accounts 模块内部复用。
  */
 import { ElMessage } from 'element-plus';
+import { copyText } from '@/utils/clipboard';
 import type { Account, ManagedModel, TestAccountItem } from '@/types/api';
 
 export interface CompatibleVendorOption {
@@ -200,7 +201,7 @@ export function testStatusType(status: TestAccountItem['status']) {
 
 export async function copy(text: string) {
   try {
-    await navigator.clipboard.writeText(text);
+    await copyText(text);
     ElMessage.success(t('已复制'));
   } catch {
     ElMessage.warning(t('请手动复制'));

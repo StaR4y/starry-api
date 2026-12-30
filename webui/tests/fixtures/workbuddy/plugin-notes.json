@@ -1,0 +1,77 @@
+{
+ "none": {
+  "version": "1.0.0",
+  "sdkVersion": "1.1",
+  "hostSupport": true,
+  "registered": true,
+  "note": ""
+ },
+ "oneRestricted": {
+  "version": "1.0.0",
+  "sdkVersion": "1.1",
+  "hostSupport": true,
+  "registered": true,
+  "note": ""
+ },
+ "hold30": {
+  "version": "1.0.0",
+  "sdkVersion": "1.1",
+  "hostSupport": true,
+  "registered": true,
+  "note": "上游限制了账号，派发已暂停 30 分钟",
+  "hold": {
+   "remainingSeconds": 1800
+  }
+ },
+ "hold20": {
+  "version": "1.0.0",
+  "sdkVersion": "1.1",
+  "hostSupport": true,
+  "registered": true,
+  "note": "上游限制了账号，派发已暂停 20 分钟",
+  "hold": {
+   "remainingSeconds": 1200
+  }
+ },
+ "hold1": {
+  "version": "1.0.0",
+  "sdkVersion": "1.1",
+  "hostSupport": true,
+  "registered": true,
+  "note": "上游限制了账号，派发已暂停 1 分钟",
+  "hold": {
+   "remainingSeconds": 30
+  }
+ },
+ "holdExpired": {
+  "version": "1.0.0",
+  "sdkVersion": "1.1",
+  "hostSupport": true,
+  "registered": true,
+  "note": ""
+ },
+ "recovered": {
+  "version": "1.0.0",
+  "sdkVersion": "1.1",
+  "hostSupport": true,
+  "registered": true,
+  "note": ""
+ },
+ "holdWithRegistrationFailure": {
+  "version": "1.0.0",
+  "sdkVersion": "1.1",
+  "hostSupport": true,
+  "registered": false,
+  "note": "上游限制了账号，派发已暂停 30 分钟；厂商名 WorkBuddy 或模型前缀 workbuddy- 已经被别的插件占用（或这个插件认领的前缀太多）",
+  "hold": {
+   "remainingSeconds": 1800
+  }
+ },
+ "registrationFailure": {
+  "version": "1.0.0",
+  "sdkVersion": "1.1",
+  "hostSupport": true,
+  "registered": false,
+  "note": "厂商名 WorkBuddy 或模型前缀 workbuddy- 已经被别的插件占用（或这个插件认领的前缀太多）"
+ }
+}

@@ -4,7 +4,7 @@
 
 # Starry API
 
-**A self-hosted LLM API gateway and management console**
+**The whole gateway is an SDK: a self-hosted LLM API gateway that plugins can reshape anywhere**
 
 <p>
   <strong>English</strong> |
@@ -15,12 +15,13 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0--only-blue" alt="License: AGPL-3.0-only"></a>
   <a href="https://github.com/StaR4y/starry-api/releases/latest"><img src="https://img.shields.io/github/v/release/StaR4y/starry-api?color=brightgreen" alt="Latest release"></a>
   <a href="https://github.com/StaR4y/starry-api/pkgs/container/starry-api"><img src="https://img.shields.io/badge/docker-ghcr.io-blue" alt="Docker image"></a>
+  <img src="https://img.shields.io/badge/plugins-PF4J%20%C2%B7%20hot%20reload-8A2BE2" alt="Plugins: PF4J, hot reload">
 </p>
 
 <p>
+  <a href="#plugins-the-whole-gateway-is-an-sdk">Plugin SDK</a> •
+  <a href="#freedom">Freedom</a> •
   <a href="#quick-start">Quick start</a> •
-  <a href="#features">Features</a> •
-  <a href="#how-it-works">How it works</a> •
   <a href="#deployment">Deployment</a> •
   <a href="#documentation">Documentation</a> •
   <a href="#license">License</a>
@@ -32,17 +33,89 @@
 
 ## Overview
 
-Starry API combines your upstream model accounts (OpenAI, Anthropic, DeepSeek, Kiro and others) behind one endpoint. It speaks the OpenAI, Anthropic and Gemini protocols, and comes with account pool scheduling, API keys, billing, logs and an admin console.
+Starry API puts your upstream model accounts behind one endpoint. It speaks the OpenAI, Anthropic and Gemini protocols, and comes with account pools, API keys, billing, logs and an admin console.
 
-| Your situation | What Starry API does |
-| --- | --- |
-| You have several upstream accounts or keys to manage | Account pools: rotation, rate protection, failover, health checks |
-| A team or friends share them, and the upstream keys must stay private | Each person gets their own API key with a credit limit, and you can disable it at any time |
-| Clients differ (Cursor, Claude Code, Codex CLI, OpenCode and others) | OpenAI, Anthropic and Gemini protocols side by side, plus generated configuration for each client |
-| You charge by usage or reconcile your own costs | Vendor list price billing, balances and top-ups, redemption codes, Coding Plan subscriptions, full request logs |
-| You want to see where the money goes and which account has a problem | Dashboard, request logs, account state and allocation policies |
+The other half is a plugin platform. Every host service and every API is open to plugins, with no whitelist: a plugin can add a model vendor, rewrite the requests that pass through the gateway, grow its own pages in the console or run background jobs. Installing, replacing and reloading one never restarts the service. Where a built-in feature does not fit, change it with a plugin.
 
 ![Dashboard](docs/images/dashboard-en.jpg)
+
+## Plugins: the whole gateway is an SDK
+
+A plugin is an ordinary JAR, loaded by PF4J into the same process as the service. The `PluginContext` it gets reaches the whole host:
+
+| To | Do this |
+| --- | --- |
+| Add a model vendor | Implement `PluginUpstream` and give accounts the Base URL `plugin://<plugin id>/<account id>/v1`. Requests from all four endpoints reach the plugin in chat form; account selection, limits, tests, billing and statistics stay the host's, and that vendor's models are served only by that plugin's accounts |
+| Rewrite requests through the gateway | Register a provider with `PromptInjectionRegistry` to insert text at the start or end of the system prompt or replace it, or to insert text before or after the first or last user message. Chat Completions, Messages and Gemini are handled the same way, including requests a cross-protocol relay serves |
+| Use any host service | `context().service(...)` returns any registered Spring service, or a business contract from `service-api` |
+| Call the gateway's own HTTP API | `request(...)` / `requestStream(...)` call it with a short-lived Root session; the endpoints' own validation and billing still apply |
+| Reach external services | `PluginEgress` goes out through the egress proxy bound to an account, and never directly when one is bound |
+| Run background jobs | `tasks().repeat(...)` / `schedule(...)` run on the plugin's own worker thread and are cancelled before the plugin stops |
+| Add a console settings page | Put `web/settings.json` in the JAR and **Settings** gains a native form (switches, inputs, sliders, model pickers and more) with no frontend code. The same file can declare RPC commands so console pages call the plugin directly |
+| Change the console UI | A web widget: the script `widget.json` declares is loaded by the console and runs in the page, and each signed-in user turns it on or off from the avatar menu |
+| Keep data and resources | A data directory of its own, `dataDirectory()`; resources registered with `manage(...)` close in reverse order when it stops |
+
+**Lifecycle**: upload a JAR in **Settings → Plugin development**, then start, stop, reload, replace or remove it, all without restarting the host (the plugin itself is briefly unavailable while it reloads). On a reload the host cancels the plugin's tasks, revokes the extension points it registered and closes its resources before it swaps in a new class loader; a replacement keeps the configuration and data.
+
+**Safety gate**: only the initial Root can turn on developer mode, with the password, an email code and acceptance of the [Plugin License and Use Agreement](docs/legal/PLUGIN_AGREEMENT.en.md). The audit records each call an administrator makes to manage plugins and each call a plugin makes to the service, and the environment variable `STARRY_PLUGINS_DISABLED=true` is an emergency switch that needs no UI. Plugins are **fully trusted** code with no sandbox, so install only plugins you can review.
+
+### Reference plugins
+
+Four plugins cover the four ways to extend the gateway. Each is a separate project outside this repository; [plugin development](docs/PLUGINS.md) explains how to build them.
+
+| Plugin | Kind | What it shows |
+| --- | --- | --- |
+| WorkBuddy | Upstream vendor | Turns a kind of account into a model vendor: sign-in, token refresh, request forwarding and model sync live in the plugin, and its UI sits in the accounts and models pages |
+| Prompt injection | Request pipeline | Injects rules into requests by protocol, model, API key, time window and more, with a dedicated panel and dry runs |
+| Ops sentinel | Background jobs | Samples the pools and failure rates on a schedule and alerts Feishu, WeCom, DingTalk or any webhook when they go out of bounds |
+| Dynamic island | Web widget | Turns the console's top bar into a glass capsule |
+
+### Write a plugin
+
+```groovy
+dependencies {
+    compileOnly project(':plugin-api')
+    compileOnly project(':service-api') // only for host extension points (plugin upstreams, prompt injection)
+}
+```
+
+```java
+public class MyPlugin extends StarryPlugin {
+    public MyPlugin(PluginWrapper wrapper) { super(wrapper); }
+
+    @Override public void start() {
+        var settings = context().config(Settings.class);
+        context().tasks().repeat("heartbeat", Duration.ZERO, Duration.ofMinutes(1),
+            () -> context().log(PluginContext.Level.INFO, "still here"));
+    }
+}
+```
+
+Put `Plugin-Id`, `Plugin-Version`, `Plugin-Class` and `Starry-Plugin-Api: 1` in the manifest, pack third-party dependencies into the same JAR and upload it. [Plugin development](docs/PLUGINS.md) has the full SDK, the extension point contracts and the limits.
+
+**Plugins can be proprietary.** The plugin SDK (`plugin-api/`) is Apache-2.0, and section 2 of NOTICE adds a permission: a plugin that talks to the host only through `plugin-api` is an independent work, and you may release it under terms of your choice (see [License](#license) below). Plugins that use the `service-api` extension points and the browser scripts of web widgets are not covered by it.
+
+## Freedom
+
+- **Any upstream**: official API keys (OpenAI, Anthropic, DeepSeek), any OpenAI-compatible site, Kiro, and Codex accounts by ChatGPT browser authorization or a manual token. For anything not built in, write an upstream plugin.
+- **Any client**:
+
+  | Protocol | Endpoint |
+  | --- | --- |
+  | OpenAI Chat Completions | `POST /v1/chat/completions` |
+  | OpenAI Responses | `POST /v1/responses` |
+  | Anthropic Messages | `POST /v1/messages` |
+  | Gemini | `POST /v1beta/models/{model}:generateContent` |
+  | Model list | `GET /v1/models` |
+
+  The console generates the configuration for Claude Code, Codex, OpenCode and CC Switch.
+- **Your routing**: model mapping and custom vendors and models. [Source tiers](docs/SOURCE_TIERS.md) group a vendor's accounts into ordered tiers with a price multiplier each, clients can pin one with `model@tier`, and an OpenAI-format relay can be registered as a tier of another vendor. Each account can have its own concurrency, requests per minute, cooldown and priority.
+- **Your egress**: each account binds its own egress proxy (HTTP, HTTPS and SOCKS5 directly; VLESS, Hysteria2 and other protocols through the optional Mihomo), and Clash subscriptions can be imported.
+- **Your prices**: vendor list price × multipliers, tier multipliers, balances and top-ups, redemption codes and Coding Plan subscriptions. An admin's own keys draw no balance, so it works just as well for one person.
+- **Your look**: site name, logo, theme colors, two interface styles, Chinese and English; you write the user documentation in the console, and plugins can add pages.
+- **Your data**: self-hosted, with everything in `data/` next to the Compose file; the console backs up, exports and restores it, and the source is public under the AGPL-3.0.
+
+Built with Java 25, Spring Boot 4 (WebFlux, Jackson 3), R2DBC, PostgreSQL 17, Flyway and Vue 3; the console is embedded in the same jar.
 
 ## Quick start
 
@@ -69,30 +142,6 @@ curl -X POST http://your-server:18080/v1/chat/completions \
 
 Use a model your account can serve. The [quick start guide](docs/QUICKSTART.md) walks through every step with screenshots (in Chinese).
 
-## Features
-
-### Protocols and endpoints
-
-| Protocol | Endpoint |
-| --- | --- |
-| OpenAI Chat Completions | `POST /v1/chat/completions` |
-| OpenAI Responses | `POST /v1/responses` |
-| Anthropic Messages | `POST /v1/messages` |
-| Gemini | `POST /v1beta/models/{model}:generateContent` |
-| Model list | `GET /v1/models` |
-
-### Gateway and management
-
-- **Upstream accounts**: Kiro, OpenAI API keys, ChatGPT browser authorization (Codex), manual Codex tokens, DeepSeek, Anthropic API keys and any OpenAI-compatible site.
-- **Account pools**: per-vendor isolation, warm-up stages, concurrency and RPM protection, retries and cooldowns, and an optional experimental tiered circuit breaker.
-- **Source tiers**: per-vendor tiers with a price multiplier each, priced by the tier that actually served the request; clients can pin one with `model@tier` or a header.
-- **API keys and billing**: per-user keys bound to a vendor, credit limits, balance or Coding Plan billing, and a built-in vendor list price catalog (from the community-maintained `model-price-repo`, not a vendor API) that verifies and refreshes itself.
-- **Admin console**: dashboard, request logs, users, redemption codes, online top-ups, tickets, user documentation, model catalog and price multipliers, appearance settings, in Chinese and English.
-- **Data safety**: Root-only data management (backup, export, restore), with a second verification for dangerous actions.
-- **Plugins**: a full-trust plugin mechanism, see [plugin development](docs/PLUGINS.md).
-
-Built with Java 25, Spring Boot 4 (WebFlux, Jackson 3), R2DBC, PostgreSQL 17, Flyway and Vue 3; the console is embedded in the same jar.
-
 ## How it works
 
 ```mermaid
@@ -101,86 +150,21 @@ flowchart LR
     subgraph gateway["Starry API"]
         direction TB
         entry["Protocol endpoints<br/>OpenAI · Anthropic · Gemini"] --> checks["Auth · rate limit · model mapping"]
-        checks --> pools["Source tiers and account pools"]
+        checks --> inject["Request pipeline<br/>plugin injection"]
+        inject --> pools["Source tiers and account pools"]
         pools --> billing["Billing and logs"]
-        console["Admin console"]
+        console["Admin console<br/>plugin pages and panels"]
     end
-    upstream["Upstreams<br/>OpenAI · Codex · Anthropic<br/>DeepSeek · Kiro (AWS)<br/>OpenAI-compatible sites"]
+    upstream["Built-in upstreams<br/>OpenAI · Codex · Anthropic<br/>DeepSeek · Kiro · compatible sites"]
+    pluginUp["Plugin upstreams<br/>plugin://"]
     db[("PostgreSQL 17")]
     clients -->|"API key issued by Starry"| entry
     pools -->|"picks a healthy account"| upstream
+    pools -->|"accounts of a plugin vendor"| pluginUp
     gateway --- db
 ```
 
-### The path of a request
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant C as Client
-    participant G as Starry API
-    participant D as PostgreSQL
-    participant U as Upstream account
-    C->>G: Request (OpenAI, Anthropic or Gemini format)
-    G->>G: Auth, rate limit, model mapping
-    G->>D: Freeze the estimated cost
-    D-->>G: Not enough balance returns 402, and nothing goes upstream
-    G->>G: Pick an account by source tier and account state
-    G->>D: Acquire an account lease (concurrency, RPM, in-flight tokens)
-    G->>U: Send, converted to the upstream format
-    alt Success
-        U-->>G: Result and usage
-        G->>D: Settle the actual usage, return the excess
-        G-->>C: Respond in the client's protocol
-    else Retryable failure (429, 5xx, transport error)
-        U-->>G: Error
-        G->>U: Retry on another account or the next tier, never the same account
-    end
-```
-
-The [architecture document](docs/ARCHITECTURE.md#账号池行为) covers admission, cooldowns, warm-up and the failure table.
-
-### Source tiers
-
-The accounts of a vendor are grouped into ordered tiers (for example official keys first, Kiro second), and each tier has its own price multiplier.
-
-```mermaid
-flowchart TD
-    request["Request"] --> pinned{"Tier pinned?<br/>model@tier, a header, the key's preference"}
-    pinned -->|yes| fixed["Only that tier<br/>and the ones below it when written with +"]
-    pinned -->|no| sticky{"Session already fell back,<br/>and idle for less than 10 minutes?"}
-    sticky -->|yes| stay["Start at the tier it fell to"]
-    sticky -->|no| first["Start at tier 1"]
-    fixed --> available
-    stay --> available
-    first --> available
-    available{"A usable account in this tier?"}
-    available -->|yes| serve["Dispatch<br/>price = standard price × this tier's multiplier"]
-    available -->|"all disabled, out of quota,<br/>cooling down or busy"| next{"Another tier?"}
-    next -->|yes| lower["Next tier"] --> available
-    next -->|no| unavailable["Error, no charge"]
-```
-
-Users pay only for the tier that served them. An OpenAI-format relay can also be registered as a tier of another vendor. See [source tiers and relays](docs/SOURCE_TIERS.md).
-
-### Billing
-
-```mermaid
-stateDiagram-v2
-    direction LR
-    [*] --> RESERVED: Freeze the estimated cost before dispatch
-    RESERVED --> DISPATCHED: Request goes upstream
-    RESERVED --> RELEASED: Never sent, returned in full
-    DISPATCHED --> SETTLED: Charge actual usage, return the excess
-    DISPATCHED --> RELEASED: Definite upstream error, or relay interrupted
-    DISPATCHED --> REVIEW_REQUIRED: Disconnect or timeout, cost unknown
-    REVIEW_REQUIRED --> SETTLED: Admin verifies and settles
-    REVIEW_REQUIRED --> RELEASED: Admin waives
-    SETTLED --> [*]
-    RELEASED --> [*]
-```
-
-Settlement writes an event with an idempotency key, so a request is charged once. While a request of unknown cost is under review its frozen amount stays, and that user's new requests get `409 BILLING_REVIEW_REQUIRED` until an admin resolves it. See the [API reference](docs/API.md).
+A request first freezes its estimated cost (without enough balance it gets `402` and nothing goes upstream). It then picks an account by source tier and account state, takes a lease on it and is sent in the upstream's format. A retryable failure (`429`, `5xx`, a transport error) is retried on another account or the next tier; a success is settled on actual usage and the excess is returned. A request is charged once. The [architecture document](docs/ARCHITECTURE.md#账号池行为), the [API reference](docs/API.md) and [source tiers and relays](docs/SOURCE_TIERS.md) cover pools, billing and tiers in detail.
 
 ## Deployment
 
@@ -214,16 +198,16 @@ The image builds inside Docker, so the machine needs neither Java nor Node.js. T
 
 ### Storage and configuration
 
-- **Data**: everything the service keeps is in `data/` next to the Compose file: the PostgreSQL files, backups, the data-management security files, plugins, documentation attachments and the model price and ranking caches. Keep it together with `.env`.
+- **Data**: everything the service keeps is in `data/` next to the Compose file: the PostgreSQL files, backups, the data-management security files, plugins and their data, documentation attachments and the model price and ranking caches. Keep it together with `.env`.
 - **Settings**: `.env` holds the database passwords and the deployment settings; most of the rest is changed in the console. Every variable is listed in the [configuration reference](docs/CONFIGURATION.md).
 - **Production**: put the service behind an HTTPS reverse proxy and firewall port `18080`, see [configure a reverse proxy](docs/DEPLOYMENT.md#2-配置反向代理启用-https).
 
 ## Development
 
 ```text
-service-api/   API contracts and shared DTOs
-plugin-api/    plugin SDK
-service/       Spring Boot service: admin API, account pools, proxying, billing, statistics
+plugin-api/    plugin SDK (Apache-2.0)
+service-api/   API contracts, shared DTOs and host extension points
+service/       Spring Boot service: admin API, account pools, proxying, billing, statistics, plugin runtime
   └─ platform/ protocol adapters per vendor (openai / anthropic / gemini / deepseek / kiro)
 webui/         Vue 3 admin console (built into the service jar)
 docker/        PostgreSQL init script, Mihomo entrypoint, TLS bridge
@@ -235,6 +219,7 @@ docs/          documentation (screenshots in docs/images)
 ./gradlew test                     # backend tests (the PostgreSQL ones need Docker)
 npm --prefix webui run build       # build the console
 ./gradlew :service:bootJar         # build the complete jar with the console
+./gradlew :plugin-api:jar          # the plugin SDK
 ```
 
 The repository has no CI, so run the tests before you open a pull request or tag a release. [CONTRIBUTING.md](CONTRIBUTING.md) has the requirements and the checks to run.
@@ -245,6 +230,7 @@ The documentation is written in Chinese; the console has both languages.
 
 | I want to | Read |
 | --- | --- |
+| Write a plugin or learn the extension points | [Plugin development](docs/PLUGINS.md) |
 | Deploy, upgrade or roll back | [Deployment guide](docs/DEPLOYMENT.md) |
 | Go from nothing to a first request | [Quick start](docs/QUICKSTART.md) |
 | Learn each page of the console | [Console guide](docs/CONSOLE_GUIDE.md) |
@@ -254,7 +240,6 @@ The documentation is written in Chinese; the console has both languages.
 | Call the API or write an integration | [API reference](docs/API.md) |
 | Track down an error | [Troubleshooting](docs/TROUBLESHOOTING.md) |
 | Understand the design | [Architecture](docs/ARCHITECTURE.md) · [Package guide](docs/PACKAGE_GUIDE.md) |
-| Write a plugin | [Plugin development](docs/PLUGINS.md) |
 | See everything | [Documentation index](docs/README.md) |
 
 ## Current limits
@@ -265,6 +250,7 @@ The documentation is written in Chinese; the console has both languages.
 - Gemini is an inbound compatibility protocol for now: built-in Gemini aliases run on Kiro target models, and direct Google API keys and `streamGenerateContent` are not supported yet.
 - `stream=true` currently sends SSE after the upstream has finished, not chunk by chunk.
 - Image, document and file conversion is only partly supported, and distributed rate limiting is not implemented.
+- The plugin request pipeline covers the Chat Completions, Messages and Gemini endpoints but not `/v1/responses`, and plugin upstream accounts take no part in source tiers or cross-protocol relays.
 
 ## Disclaimer
 
@@ -278,7 +264,7 @@ Please do not open a public issue for a vulnerability. Use GitHub's private repo
 
 ## Contributing
 
-Issues and pull requests are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md) first. Contributions are licensed under AGPL-3.0-only together with the additional permission for plugins in section 2 of [NOTICE](NOTICE) (Apache-2.0 for changes to `plugin-api/`).
+Issues and pull requests are welcome, and improvements to plugins and extension points especially so. Please read [CONTRIBUTING.md](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md) first. Contributions are licensed under AGPL-3.0-only together with the additional permission for plugins in section 2 of [NOTICE](NOTICE) (Apache-2.0 for changes to `plugin-api/`).
 
 ## License
 

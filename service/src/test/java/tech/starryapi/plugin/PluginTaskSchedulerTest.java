@@ -36,10 +36,25 @@ class PluginTaskSchedulerTest {
                 if (calls.incrementAndGet() == 1) throw new AssertionError("private-task-value");
             });
             assertThat(done.await(3, TimeUnit.SECONDS)).isTrue();
-            assertThat(logs.list("test-plugin", 0)).anyMatch(e -> e.message().contains("TASK_FAILED repeat"))
-                .noneMatch(e -> e.message().contains("private-task-value"));
+            assertThat(logs.list("test-plugin", 0))
+                .anyMatch(e -> e.event().equals("TASK_FAILED") && e.fields().get("task").equals("repeat"))
+                .noneMatch(e -> e.toString().contains("private-task-value"));
         }
     }
+
+    /** Reactor takes this error for the end of the process: the task used to end with it, and nobody was told. */
+    @Test void aTaskThatRunsOutOfStackIsToldAndRunsAgain() throws Exception {
+        var logs = new PluginLogs();
+        try (var tasks = new PluginTaskScheduler("test-plugin", logs, () -> true)) {
+            var done = new CountDownLatch(3);
+            tasks.repeat("deep", Duration.ZERO, Duration.ofMillis(10), () -> { done.countDown(); endless(0); });
+            assertThat(done.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(logs.list("test-plugin", 0)).filteredOn(entry -> entry.event().equals("TASK_FAILED")).hasSizeGreaterThanOrEqualTo(2)
+                .allSatisfy(entry -> assertThat(entry.error().type()).isEqualTo("java.lang.StackOverflowError"));
+        }
+    }
+
+    private static int endless(int depth) { return endless(depth + 1) + depth; }
 
     @Test void cancellationFreesCapacityAndShutdownRejectsNewTasks() {
         var tasks = new PluginTaskScheduler("test-plugin", new PluginLogs(), () -> true);

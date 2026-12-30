@@ -20,7 +20,8 @@ public class HttpClientConfig {
      */
     @Bean
     WebClient upstreamWebClient(ProxyProperties properties, tech.starryapi.egress.AccountEgressTransport egress,
-                                ObjectProvider<CodecCustomizer> codecCustomizers) {
+                                ObjectProvider<CodecCustomizer> codecCustomizers,
+                                ObjectProvider<tech.starryapi.plugin.PluginUpstreamTransport> pluginTransport) {
         ConnectionProvider provider = ConnectionProvider.builder("starry-upstream")
             .maxConnections(500)
             .pendingAcquireMaxCount(2_000)
@@ -38,7 +39,11 @@ public class HttpClientConfig {
             .responseTimeout(properties.getRequestTimeout())
             .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, 5_000);
 
-        return WebClient.builder()
+        WebClient.Builder builder = WebClient.builder();
+        // plugin:// requests (accounts a plugin serves) never leave the process. They are answered before the egress
+        // filter below, which would look for a proxy channel to send them through; a filter added first runs first.
+        pluginTransport.ifAvailable(transport -> builder.filter(transport.filter()));
+        return builder
             .filter(egress.filter())
             .clientConnector(new ReactorClientHttpConnector(httpClient))
             .exchangeStrategies(upstreamStrategies(codecCustomizers))

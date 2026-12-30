@@ -72,6 +72,13 @@ grep -q 'logback' <<<"$(curl -fsS "${BASE_URL}/THIRD-PARTY-NOTICES.txt")" \
   || fail_test "the console must serve the third-party notices"
 grep -qx mihomo <<<"$(in_install_dir docker compose ps --services --status running)" \
   || fail_test "a fresh install deploys Mihomo idle by default"
+java_command="$(docker exec starryapi-service sh -c 'tr "\0" " " < /proc/1/cmdline')"
+[[ "$java_command" == *" -XX:+UseG1GC -XX:G1PeriodicGCInterval=30000 "* ]] \
+  || fail_test "the service must run with the default Java options, got: $java_command"
+expected_cache=256MB
+if (( $(awk '/^MemTotal:/ { printf "%d", $2 / 1024 }' /proc/meminfo) <= 2048 )); then expected_cache=128MB; fi
+[[ "$(psql_query 'SHOW shared_buffers')" == "$expected_cache" ]] \
+  || fail_test "PostgreSQL must run with the database cache for the memory of this machine, ${expected_cache}"
 
 log "The console and the administration command work."
 grep -qi '<html' <<<"$(curl -fsS "${BASE_URL}/")" || fail_test "the console must be served"

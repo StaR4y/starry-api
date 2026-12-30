@@ -1,0 +1,220 @@
+{
+ "ok": true,
+ "plugin": {
+  "version": "1.0.0",
+  "sdkVersion": "1.1",
+  "hostSupport": true,
+  "registered": true,
+  "note": "上游限制了账号，派发已暂停 30 分钟",
+  "hold": {
+   "remainingSeconds": 1800
+  }
+ },
+ "vendor": {
+  "name": "WorkBuddy",
+  "modelPrefix": "workbuddy-"
+ },
+ "settings": {
+  "autoSync": true,
+  "syncIntervalMinutes": 360,
+  "refreshAheadMinutes": 60,
+  "loginProxyChannelId": "",
+  "allowDataUse": false
+ },
+ "accounts": [
+  {
+   "accountId": "wb-10001",
+   "uid": "10001",
+   "nickname": "测试用户",
+   "site": "cn",
+   "realm": "cn",
+   "enterprise": false,
+   "status": "error",
+   "statusNote": "被上游限制，已不再派请求给它；重新登录、导入新的凭证，或「检查」时余额接口正常，即可恢复，否则 约 6 小时后会自动再放一个请求去试探（上游发来了明确的账号限制通知，上游业务码 11140）",
+   "expiresAt": "2027-01-09T04:00:00Z",
+   "lastRefreshAt": "2026-11-10T04:00:00Z",
+   "lastUsedAt": null,
+   "credits": {
+    "remaining": 80,
+    "total": 100,
+    "checkedAt": "2026-11-10T04:00:00Z"
+   },
+   "models": 2,
+   "hostRegistered": true
+  },
+  {
+   "accountId": "wb-30003",
+   "uid": "30003",
+   "nickname": "测试用户",
+   "site": "cn",
+   "realm": "cn",
+   "enterprise": false,
+   "status": "ok",
+   "statusNote": "",
+   "expiresAt": "2027-01-09T04:00:00Z",
+   "lastRefreshAt": "2026-11-10T04:00:00Z",
+   "lastUsedAt": null,
+   "credits": {
+    "remaining": 80,
+    "total": 100,
+    "checkedAt": "2026-11-10T04:00:00Z"
+   },
+   "models": 2,
+   "hostRegistered": true
+  },
+  {
+   "accountId": "wb-n2",
+   "uid": "n2",
+   "nickname": "第二个号",
+   "site": "cn",
+   "realm": "cn",
+   "enterprise": false,
+   "status": "error",
+   "statusNote": "被上游限制，已不再派请求给它；重新登录、导入新的凭证，或「检查」时余额接口正常，即可恢复，否则 约 6 小时后会自动再放一个请求去试探（上游发来了明确的账号限制通知，上游业务码 11140）",
+   "expiresAt": "2026-11-20T04:00:00Z",
+   "lastRefreshAt": null,
+   "lastUsedAt": null,
+   "credits": {
+    "remaining": 80,
+    "total": 100,
+    "checkedAt": "2026-11-10T04:00:00Z"
+   },
+   "models": 2,
+   "hostRegistered": true
+  }
+ ],
+ "logins": [
+  {
+   "loginId": "1598fb33-0a71-4463-93a9-bc114a712300",
+   "site": "cn",
+   "status": "done",
+   "startedAt": "2026-11-10T04:00:00Z",
+   "expiresAt": "2026-11-10T04:15:00Z",
+   "message": "登录成功",
+   "accountId": "wb-30003"
+  },
+  {
+   "loginId": "17d08020-db46-4329-98ab-32dd48f6588d",
+   "site": "cn",
+   "status": "done",
+   "startedAt": "2026-11-10T04:00:00Z",
+   "expiresAt": "2026-11-10T04:15:00Z",
+   "message": "登录成功",
+   "accountId": "wb-10001"
+  }
+ ],
+ "models": {
+  "count": 41,
+  "enabled": 41,
+  "unpriced": [],
+  "unpricedCount": 0,
+  "offline": [
+   "fast-model",
+   "balanced-model",
+   "deep-model",
+   "primary-model",
+   "default-model",
+   "hy4-preview",
+   "hy4-preview-x",
+   "hy3-x",
+   "hy3-preview",
+   "deepseek-v4-flash",
+   "deepseek-v4.1-flash",
+   "deepseek-v4.1-flash-sg",
+   "deepseek-v4-pro",
+   "glm-5.3",
+   "glm-5.3-flash",
+   "glm-5.1",
+   "glm-5v-turbo",
+   "kimi-k3",
+   "kimi-k3.1-pro",
+   "kimi-k3.1-pro-highspeed",
+   "kimi-k2.8-preview",
+   "kimi-k2.7",
+   "kimi-k2.6",
+   "kimi-k2.5",
+   "minimax-m3",
+   "minimax-m3.1-flash",
+   "gpt-6-astra",
+   "gpt-6-sol",
+   "gpt-6-luna",
+   "gpt-6.1-sol",
+   "gpt-5.6-sol",
+   "gpt-5.6-terra",
+   "gpt-5.6-luna",
+   "gpt-5.5",
+   "gpt-5.4",
+   "gpt-5.3-codex",
+   "gemini-3.8-flash",
+   "gemini-3.5-flash",
+   "grok-4.7"
+  ],
+  "offlineCount": 39,
+  "lastSyncAt": "2026-11-10T04:00:00Z",
+  "lastSyncOk": true,
+  "lastSyncNote": "",
+  "hostCatalogRoom": 459
+ },
+ "activity": [
+  {
+   "at": "2026-11-10T04:00:00Z",
+   "level": "error",
+   "text": "15 分钟内已有 2 个账号被上游限制，暂停全部派发 30 分钟"
+  },
+  {
+   "at": "2026-11-10T04:00:00Z",
+   "level": "error",
+   "text": "账号 wb-n2 被上游限制，上游业务码 11140，已暂停使用 6 小时（重新登录、导入新凭证，或余额检查成功后提前恢复），这次请求不会换给别的账号"
+  },
+  {
+   "at": "2026-11-10T04:00:00Z",
+   "level": "error",
+   "text": "账号 wb-10001 被上游限制，上游业务码 11140，已暂停使用 6 小时（重新登录、导入新凭证，或余额检查成功后提前恢复），这次请求不会换给别的账号"
+  },
+  {
+   "at": "2026-11-10T04:00:00Z",
+   "level": "info",
+   "text": "模型同步完成：新增 0 个，已有 41 个，上游已下线 39 个"
+  },
+  {
+   "at": "2026-11-10T04:00:00Z",
+   "level": "info",
+   "text": "新账号 wb-30003 登录成功（国内站）"
+  },
+  {
+   "at": "2026-11-10T04:00:00Z",
+   "level": "info",
+   "text": "开始登录（国内站）"
+  },
+  {
+   "at": "2026-11-10T04:00:00Z",
+   "level": "info",
+   "text": "模型同步完成：新增 0 个，已有 41 个，上游已下线 39 个"
+  },
+  {
+   "at": "2026-11-10T04:00:00Z",
+   "level": "info",
+   "text": "导入了 1 个账号"
+  },
+  {
+   "at": "2026-11-10T04:00:00Z",
+   "level": "info",
+   "text": "模型同步完成：新增 41 个，已有 0 个，上游已下线 39 个"
+  },
+  {
+   "at": "2026-11-10T04:00:00Z",
+   "level": "info",
+   "text": "新账号 wb-10001 登录成功（国内站）"
+  },
+  {
+   "at": "2026-11-10T04:00:00Z",
+   "level": "info",
+   "text": "开始登录（国内站）"
+  },
+  {
+   "at": "2026-11-10T04:00:00Z",
+   "level": "info",
+   "text": "WorkBuddy 插件已启动：0 个账号，聊天网关已注册到宿主"
+  }
+ ]
+}

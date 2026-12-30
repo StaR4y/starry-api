@@ -7,13 +7,19 @@ import java.util.function.Predicate;
  * The kinds of account a route can send a request to, each with the one predicate that says which accounts belong to
  * it. {@link AccountPoolService}'s select*ForPool methods and the tiered-source planner share these, so a tier is made
  * of exactly the accounts the route would have picked from anyway. A cell holds no state: what belongs to one request,
- * such as the accounts already tried, is passed in.
+ * such as the accounts already tried, is passed in. No cell holds an account a plugin serves (its Base URL is
+ * {@code plugin://...}), whatever else the account says it is: those accounts have a pool of their own
+ * ({@link AccountPoolService#selectPluginVendorAccountForPool}).
  */
 public enum PoolCell {
     /** DeepSeek keys, including legacy OpenAI-compatible accounts that point at api.deepseek.com. */
     DEEPSEEK(AccountPlatforms::isDeepSeek),
-    /** OpenAI-compatible API keys other than official OpenAI and DeepSeek: relays, gateways, custom catalog vendors. */
-    OPENAI_COMPATIBLE(AccountPlatforms::isOpenAiCompatibleApiKey),
+    /**
+     * OpenAI-compatible API keys other than official OpenAI and DeepSeek: relays, gateways, custom catalog vendors. Not the
+     * accounts a plugin serves (their Base URL is plugin://...): they have a pool of their own
+     * ({@link AccountPoolService#selectPluginVendorAccountForPool}).
+     */
+    OPENAI_COMPATIBLE(AccountPlatforms::isGenericOpenAiCompatibleApiKey),
     /** Codex OAuth tokens. */
     CODEX(AccountPlatforms::isCodex),
     /** Official OpenAI API keys. */
@@ -26,14 +32,19 @@ public enum PoolCell {
     KIRO_COMPATIBLE(AccountPlatforms::isKiroCompatible),
     /**
      * The accounts that can serve as an OpenAI Chat relay for another protocol. This only says which accounts could;
-     * the ones registered as cross-protocol members are decided by the tier configuration, not here.
+     * the ones registered as cross-protocol members are decided by the tier configuration, not here. An account a plugin
+     * serves can not: only its plugin can answer it, and a relay is sent requests the gateway has converted for it.
      */
-    XP_OPENAI_CHAT(AccountPlatforms::isOpenAiCompatibleApiKey);
+    XP_OPENAI_CHAT(AccountPlatforms::isGenericOpenAiCompatibleApiKey);
 
     private final Predicate<ProxyAccountEntity> members;
 
     PoolCell(Predicate<ProxyAccountEntity> members) {
-        this.members = members;
+        // Whatever kind of account a cell is made of, no cell holds one whose Base URL is a plugin URL, whatever its provider and
+        // its auth method say it is: only its plugin can answer a request for it, and the cell's route would send the request
+        // (and the prompt in it) to a client that makes no plugin call. The guard is here and not in the cells that are the
+        // likeliest to hold one, so that a cell added later has it too.
+        this.members = account -> members.test(account) && !AccountPlatforms.isPluginBound(account);
     }
 
     public Predicate<ProxyAccountEntity> predicate() {

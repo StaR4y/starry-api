@@ -52,7 +52,7 @@
   const previewedTiers = ref<PreviewTier[]>([]);
   const source = ref<ModelPricingSourceStatus>({
     remoteRefreshEnabled: true,
-    syncCatalogIds: false,
+    syncCatalogIds: true,
     sourceUrl: '',
     checksumUrl: '',
     catalogEntries: 0,
@@ -453,6 +453,25 @@
       if (sequence === previewSequence) previewing.value = false;
     }
   }
+  async function refreshCatalogAndSource() {
+    try {
+      const [settings, models] = await Promise.all([
+        modelPricingApi.settings(),
+        modelsApi.list(),
+      ]);
+      if (settings.source) source.value = settings.source;
+      catalog.value = models;
+      modelIds.value = models.map((model) => model.id);
+      if (!providers.value.includes(selectedProvider.value)) {
+        selectedProvider.value = providers.value.includes('OpenAI')
+          ? 'OpenAI'
+          : providers.value[0] || '';
+      }
+      invalidatePreview();
+    } catch {
+      // Keep current draft rules and cached source status if refresh fails.
+    }
+  }
   async function saveSource() {
     savingSource.value = true;
     try {
@@ -462,7 +481,8 @@
         sourceUrl: source.value.sourceUrl,
         checksumUrl: source.value.checksumUrl,
       });
-      invalidatePreview();
+      await refreshCatalogAndSource();
+      emit('saved');
       ElMessage.success(t('数据源已保存'));
     } catch {
       // Keep source edits available for correction or retry.
@@ -480,15 +500,17 @@
         refreshedAt: status.refreshedAt,
         lastError: status.lastError,
       };
-      invalidatePreview();
+      await refreshCatalogAndSource();
       emit('saved');
       ElMessage.success(t('厂商标价已同步'));
     } catch {
-      ElMessage.error(t('同步失败，已保留当前规则草稿和上次成功价格'));
+      // The shared HTTP client reports the error; reload source status so lastError reflects immediately.
+      await refreshCatalogAndSource();
     } finally {
       syncing.value = false;
     }
   }
+  defineExpose({ refreshCatalogAndSource });
   onMounted(load);
 </script>
 

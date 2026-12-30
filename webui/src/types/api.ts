@@ -792,6 +792,8 @@ export interface ApiKey {
   updatedAt: string;
   /** 这把 Key 偏好的号池（写法同模型后缀：号池标识、L2、2，可加 +）；没有偏好（auto）时后端不输出这个字段 */
   tierPreference?: string | null;
+  /** 可选：限定此密钥仅可访问该厂商下的指定模型 ID；缺省或为空表示允许该厂商全部启用模型 */
+  allowedModels?: string[] | null;
 }
 
 export interface CreateApiKeyRequest {
@@ -801,6 +803,8 @@ export interface CreateApiKeyRequest {
   modelProvider: string;
   /** 缺省或 auto 表示不指定 */
   tierPreference?: string;
+  /** 可选：限定允许调用的模型 ID 子集 */
+  allowedModels?: string[];
 }
 
 export interface UpdateApiKeyRequest {
@@ -812,6 +816,8 @@ export interface UpdateApiKeyRequest {
   modelProvider?: string;
   /** 缺省表示不改；auto 清除偏好 */
   tierPreference?: string;
+  /** 缺省表示不改；传空数组清除模型限制，恢复该厂商全部模型 */
+  allowedModels?: string[];
 }
 
 export interface CreatedApiKey {
@@ -828,6 +834,8 @@ export interface CreatedApiKey {
   createdAt: string;
   /** 创建时选的号池（同 ApiKey.tierPreference）；没有偏好（auto）时后端不输出这个字段 */
   tierPreference?: string | null;
+  /** 创建时限定的允许模型子集；未限定时后端不输出 */
+  allowedModels?: string[] | null;
 }
 
 /* ================== 模型映射 ================== */

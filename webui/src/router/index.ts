@@ -313,7 +313,11 @@ const router = createRouter({
   routes,
 });
 
-router.beforeEach(async (to) => {
+router.beforeEach(async (to, from) => {
+  // 只改了查询参数（页面把分页和筛选记在地址里）：人已经在这个页面上，不用再探测状态、重读权限。
+  // 不然每点一下筛选都要等两个请求，服务重启的那几秒里还会因为读不到权限被送回首页。
+  if (from.matched.length > 0 && to.path === from.path) return true;
+
   const auth = useAuthStore();
   const requiresAuth = to.matched.some((r) => r.meta.requiresAuth);
   const isAnonymous = to.meta.anonymous === true;

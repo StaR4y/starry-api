@@ -21,7 +21,7 @@ public class AdminUserService {
     private static final String DEFAULT_ADMIN_USERNAME = "admin";
     private static final String DEFAULT_ADMIN_ROLE = "ADMIN";
     private static final String DEFAULT_USER_ROLE = "USER";
-    private static final int MIN_PASSWORD_LENGTH = 12;
+    private static final int MIN_PASSWORD_LENGTH = 10;
     private static final int MAX_PASSWORD_LENGTH = 128;
     private static final char[] AFFILIATE_ALPHABET =
         "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789".toCharArray();
@@ -556,7 +556,7 @@ public class AdminUserService {
             throw new ApiException(
                 HttpStatus.BAD_REQUEST,
                 "PASSWORD_POLICY_VIOLATION",
-                "New passwords must contain 12 to 128 characters"
+                "New passwords must contain 10 to 128 characters"
             );
         }
         return password;

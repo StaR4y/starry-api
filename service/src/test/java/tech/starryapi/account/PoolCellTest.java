@@ -148,6 +148,52 @@ class PoolCellTest {
         }
     }
 
+    /** Accounts a plugin serves: the Base URL is plugin://..., whatever else the account says it is. */
+    private List<ProxyAccountEntity> pluginAccounts() {
+        return List.of(
+            account("plugin-1", "WorkBuddy", "api-key", "plugin://workbuddy/wb-1/v1"),
+            account("plugin-2", "OpenAI-compatible", "api-key", "PLUGIN://workbuddy/wb-2/v1"),
+            account("plugin-3", "OpenAI", "api-key", "plugin://workbuddy/wb-3/v1"),
+            account("plugin-4", null, "api-key", "plugin://workbuddy/wb-4/v1"),
+            // Whichever kind of cell the provider and the auth method name: the Base URL is what decides, in every cell.
+            account("plugin-5", "DeepSeek", "api-key", "plugin://workbuddy/wb-5/v1"),
+            account("plugin-6", "Codex", "codex", "plugin://workbuddy/wb-6/v1"),
+            account("plugin-7", "WorkBuddy", "codex", "plugin://workbuddy/wb-7/v1"),
+            account("plugin-8", "Anthropic", "api-key", "plugin://workbuddy/wb-8/v1"),
+            account("plugin-9", "BuilderId", "idc", "plugin://workbuddy/wb-9/v1"),
+            account("plugin-10", "Kiro", "kiro", "plugin://workbuddy/wb-10/v1"),
+            account("plugin-11", "Google", "api-key", "plugin://workbuddy/wb-11/v1"),
+            account("plugin-12", "WorkBuddy", "idc", "plugin://workbuddy/wb-12/v1"),
+            account("plugin-13", "OpenAI", "codex", "plugin://workbuddy/wb-13/v1"));
+    }
+
+    @Test
+    void anAccountAPluginServesIsInNoCellAtAll() {
+        for (ProxyAccountEntity plugin : pluginAccounts()) {
+            for (PoolCell cell : PoolCell.values()) {
+                assertThat(cell.predicate().test(plugin)).as("%s in %s", plugin.getAccountId(), cell).isFalse();
+                assertThat(cell.predicate(Set.of("other")).test(plugin)).as("%s in %s", plugin.getAccountId(), cell).isFalse();
+            }
+        }
+    }
+
+    @Test
+    void noSelectMethodHandsOutAnAccountAPluginServes() {
+        for (ProxyAccountEntity plugin : pluginAccounts()) {
+            ProxyAccountRepository repository = mock(ProxyAccountRepository.class);
+            when(repository.findAllByEnabledTrue()).thenReturn(Flux.just(plugin));
+            AccountPoolService service = new AccountPoolService(repository, null, new ProxyProperties());
+            service.refreshCache().block();
+
+            for (Map.Entry<String, Wiring> entry : wirings().entrySet()) {
+                Wiring wiring = entry.getValue();
+                String label = plugin.getAccountId() + " via " + entry.getKey();
+                assertNoAccount(wiring.plain().apply(service), wiring.message(), label);
+                assertNoAccount(wiring.excluding().apply(service, List.of("other")), wiring.message(), label);
+            }
+        }
+    }
+
     @Test
     void selectMethodsServeExactlyTheirCell() {
         Map<String, Wiring> wirings = wirings();

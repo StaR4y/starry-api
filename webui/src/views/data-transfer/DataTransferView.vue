@@ -1,5 +1,6 @@
 <script setup lang="ts">
   import { t } from '@/i18n';
+  import { copyText } from '@/utils/clipboard';
   import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
   import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
   import { ElMessage, ElMessageBox, type InputInstance } from 'element-plus';
@@ -287,39 +288,11 @@
 
   async function copySecurityKey() {
     if (!generatedSecurityKey.value) return;
-    let copied = false;
     try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(generatedSecurityKey.value);
-        copied = true;
-      } else {
-        copied = fallbackCopy(generatedSecurityKey.value);
-      }
-    } catch {
-      copied = fallbackCopy(generatedSecurityKey.value);
-    }
-    if (copied) {
+      await copyText(generatedSecurityKey.value);
       ElMessage.success(t('安全密钥已复制'));
-    } else {
-      ElMessage.warning(t('自动复制失败，请手动选择并复制安全密钥'));
-    }
-  }
-
-  function fallbackCopy(value: string) {
-    const input = document.createElement('textarea');
-    input.value = value;
-    input.style.position = 'fixed';
-    input.style.opacity = '0';
-    document.body.appendChild(input);
-    try {
-      input.focus();
-      input.select();
-      input.setSelectionRange(0, value.length);
-      return document.execCommand('copy');
     } catch {
-      return false;
-    } finally {
-      input.remove();
+      ElMessage.warning(t('自动复制失败，请手动选择并复制安全密钥'));
     }
   }
 

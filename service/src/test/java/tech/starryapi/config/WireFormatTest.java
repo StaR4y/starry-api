@@ -116,8 +116,8 @@ class WireFormatTest {
                 """
                 {"success":true,"data":{"siteName":"Starry API","preset":"default","sidebarOpacity":0.62,"surfaceOpacity":0.5,"blurPx":18,"chrome":"editorial"},"timestamp":"2026-10-23T06:24:25Z"}""");
             check(json, "pluginSettingsRenameDefault", ok(new PluginDtos.ModuleSettings("p-1", "Plugin", null,
-                List.of(new PluginDtos.SettingField("size", "number", "Size", 1, 10, 0.5, null, 5),
-                    new PluginDtos.SettingField("name", "text", "Name", null, null, null, null, "x")),
+                List.of(new PluginDtos.SettingField("size", "number", "Size", 1, 10, 0.5, null, 5, null),
+                    new PluginDtos.SettingField("name", "text", "Name", null, null, null, null, "x", null)),
                 Map.of("size", 5), List.of(new PluginDtos.ModelChoice("m", "M", "OPENAI")))),
                 """
                 {"success":true,"data":{"pluginId":"p-1","title":"Plugin","fields":[{"key":"size","type":"number","label":"Size","min":1,"max":10,"step":0.5,"default":5},{"key":"name","type":"text","label":"Name","default":"x"}],"config":{"size":5},"models":[{"id":"m","name":"M","provider":"OPENAI"}]},"timestamp":"2026-10-23T06:24:25Z"}""");
@@ -297,21 +297,31 @@ class WireFormatTest {
                 "sk-starry-secret", "sk-star", true, new BigDecimal("100"), "ANTHROPIC", "BALANCE", T1, "kiro+")),
                 """
                 {"success":true,"data":{"keyId":"key-3","userId":"user-1","name":"new","key":"sk-starry-secret","keyPrefix":"sk-star","enabled":true,"creditsLimit":100,"modelProvider":"ANTHROPIC","billingSource":"BALANCE","createdAt":"2026-10-23T06:24:25Z","tierPreference":"kiro+"},"timestamp":"2026-10-23T06:24:25Z"}""");
+            check(json, "apiKeyWithAllowedModels", ok(new ApiKeyDtos.ApiKeyResponse("key-1", "user-1", "CI key", "sk-starry-abcdef",
+                "sk-star", true, new BigDecimal("25.50"), "Anthropic", "BALANCE", 12L, new BigDecimal("1234.567890"), 4_000_000_000L,
+                0L, T0, T1, null, "kiro+", List.of("claude-sonnet-4.5"))),
+                """
+                {"success":true,"data":{"keyId":"key-1","userId":"user-1","name":"CI key","key":"sk-starry-abcdef","keyPrefix":"sk-star","enabled":true,"creditsLimit":25.50,"modelProvider":"Anthropic","billingSource":"BALANCE","totalRequests":12,"totalCredits":1234.567890,"totalInputTokens":4000000000,"totalOutputTokens":0,"lastUsedAt":"2026-10-23T06:24:25.123456Z","createdAt":"2026-10-23T06:24:25Z","tierPreference":"kiro+","allowedModels":["claude-sonnet-4.5"]},"timestamp":"2026-10-23T06:24:25Z"}""");
             read(json, "createWithPreference",
                 """
                 {"name":"k","modelProvider":"Anthropic","tierPreference":"L2"}""",
                 ApiKeyDtos.CreateApiKeyRequest.class,
-                "CreateApiKeyRequest[name=k, creditsLimit=null, modelProvider=Anthropic, billingSource=null, tierPreference=L2]");
+                "CreateApiKeyRequest[name=k, creditsLimit=null, modelProvider=Anthropic, billingSource=null, tierPreference=L2, allowedModels=null]");
+            read(json, "createWithAllowedModels",
+                """
+                {"name":"k","modelProvider":"OpenAI","allowedModels":["gpt-5.4","gpt-5.3-codex"]}""",
+                ApiKeyDtos.CreateApiKeyRequest.class,
+                "CreateApiKeyRequest[name=k, creditsLimit=null, modelProvider=OpenAI, billingSource=null, tierPreference=null, allowedModels=[gpt-5.4, gpt-5.3-codex]]");
             read(json, "updateWithPreference",
                 """
                 {"tierPreference":"kiro+","clearCreditsLimit":false}""",
                 ApiKeyDtos.UpdateApiKeyRequest.class,
-                "UpdateApiKeyRequest[name=null, enabled=null, creditsLimit=null, modelProvider=null, billingSource=null, clearCreditsLimit=false, tierPreference=kiro+]");
+                "UpdateApiKeyRequest[name=null, enabled=null, creditsLimit=null, modelProvider=null, billingSource=null, clearCreditsLimit=false, tierPreference=kiro+, allowedModels=null]");
             read(json, "updateWithoutPreference",
                 """
                 {"name":"renamed","enabled":false}""",
                 ApiKeyDtos.UpdateApiKeyRequest.class,
-                "UpdateApiKeyRequest[name=renamed, enabled=false, creditsLimit=null, modelProvider=null, billingSource=null, clearCreditsLimit=null, tierPreference=null]");
+                "UpdateApiKeyRequest[name=renamed, enabled=false, creditsLimit=null, modelProvider=null, billingSource=null, clearCreditsLimit=null, tierPreference=null, allowedModels=null]");
         });
     }
 
@@ -350,11 +360,11 @@ class WireFormatTest {
             read(json, "unknownPropertiesAreIgnored",
                 """
                 {"name":"k","creditsLimit":10.50,"modelProvider":"OPENAI","surprise":{"a":[1,2]},"another":1}""",
-                ApiKeyDtos.CreateApiKeyRequest.class, "CreateApiKeyRequest[name=k, creditsLimit=10.50, modelProvider=OPENAI, billingSource=null, tierPreference=null]");
+                ApiKeyDtos.CreateApiKeyRequest.class, "CreateApiKeyRequest[name=k, creditsLimit=10.50, modelProvider=OPENAI, billingSource=null, tierPreference=null, allowedModels=null]");
             read(json, "decimalsKeepTheirScale",
                 """
                 {"name":"k","creditsLimit":10.500,"modelProvider":"OPENAI","billingSource":"BALANCE"}""",
-                ApiKeyDtos.CreateApiKeyRequest.class, "CreateApiKeyRequest[name=k, creditsLimit=10.500, modelProvider=OPENAI, billingSource=BALANCE, tierPreference=null]");
+                ApiKeyDtos.CreateApiKeyRequest.class, "CreateApiKeyRequest[name=k, creditsLimit=10.500, modelProvider=OPENAI, billingSource=BALANCE, tierPreference=null, allowedModels=null]");
             read(json, "decimalsFromStringsAndExponents",
                 """
                 {"amount":"10.10","paymentType":"alipay","mobile":false}""",

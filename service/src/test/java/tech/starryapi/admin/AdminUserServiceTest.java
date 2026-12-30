@@ -256,6 +256,31 @@ class AdminUserServiceTest {
     }
 
     @Test
+    void acceptsNewPasswordsFromTenToOneHundredTwentyEightCharacters() {
+        AdminUserRepository repository = mock(AdminUserRepository.class);
+        when(repository.findByUserId("user-1")).thenReturn(Mono.empty());
+        AdminUserService service = service(repository, mock(RegistrationSettingsService.class));
+
+        for (int length : new int[] {9, 129}) {
+            assertThatThrownBy(() -> service.changePassword(
+                principal("user-1", "normal-user"),
+                new AdminDtos.ChangePasswordRequest("legacy", "x".repeat(length))
+            ))
+                .isInstanceOfSatisfying(ApiException.class, error ->
+                    assertThat(error.getCode()).isEqualTo("PASSWORD_POLICY_VIOLATION"));
+        }
+        // Past the policy the account is looked up, and there is none here.
+        for (int length : new int[] {10, 128}) {
+            assertThatThrownBy(() -> service.changePassword(
+                principal("user-1", "normal-user"),
+                new AdminDtos.ChangePasswordRequest("legacy", "x".repeat(length))
+            ).block())
+                .isInstanceOfSatisfying(ApiException.class, error ->
+                    assertThat(error.getCode()).isEqualTo("ADMIN_USER_NOT_FOUND"));
+        }
+    }
+
+    @Test
     void keepsExternalRegistrationChecksOutsideThePersistenceTransaction() throws Exception {
         assertThat(AdminUserService.class.getMethod(
             "register",

@@ -33,6 +33,7 @@
   <ProviderLogo v-if="brand" :provider="brand" :size="size" />
   <span v-else class="type-logo" :class="`type-logo--${type}`" :style="box" aria-hidden="true">
     <el-icon v-if="type === 'kiro'" :size="size * 0.5"><Cpu /></el-icon>
+    <span v-else-if="type === 'workbuddy'">WB</span>
     <el-image v-else-if="icon" class="type-logo__image" :src="icon" fit="cover" />
     <span v-else-if="type === 'other' || name">{{ providerInitials(name) }}</span>
     <el-icon v-else :size="size * 0.5"><Connection /></el-icon>
@@ -62,6 +63,12 @@
       border-color: rgba(124, 58, 237, 0.2);
       background: rgba(124, 58, 237, 0.08);
       color: #7c3aed;
+    }
+
+    &--workbuddy {
+      border-color: rgba(47, 111, 237, 0.25);
+      background: rgba(47, 111, 237, 0.1);
+      color: #2f6fed;
     }
   }
 </style>

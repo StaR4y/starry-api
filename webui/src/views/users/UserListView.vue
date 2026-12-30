@@ -15,6 +15,7 @@
   import { usersApi } from '@/api';
   import { useAuthStore } from '@/stores/auth';
   import type { AdminUser, AdminUserRole, CreateAdminUserRequest } from '@/types/api';
+  import { copyText } from '@/utils/clipboard';
   import { formatDateTime, formatNumber } from '@/utils/format';
 
   const auth = useAuthStore();
@@ -81,11 +82,11 @@
     password: [
       {
         validator: (_, value, callback) => {
-          if (!value || (value.length >= 12 && value.length <= 128)) {
+          if (!value || (value.length >= 10 && value.length <= 128)) {
             callback();
             return;
           }
-          callback(new Error(t('密码长度须为 12–128 位，或留空自动生成')));
+          callback(new Error(t('密码长度须为 10–128 位，或留空自动生成')));
         },
         trigger: 'blur',
       },
@@ -200,7 +201,7 @@
 
   async function copy(text: string) {
     try {
-      await navigator.clipboard.writeText(text);
+      await copyText(text);
       ElMessage.success(t('已复制'));
     } catch {
       ElMessage.warning(t('请手动复制'));

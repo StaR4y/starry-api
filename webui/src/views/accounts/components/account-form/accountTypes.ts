@@ -19,10 +19,11 @@ export type AccountTypeKey =
   | 'anthropic'
   | 'deepseek'
   | 'codex'
+  | 'workbuddy'
   | 'other';
 
 /** 新建时可选的类型，按选择器中的顺序排列；'other' 只会出现在编辑旧账号时 */
-export const CREATE_ACCOUNT_TYPES: Exclude<AccountTypeKey, 'other'>[] = [
+export const CREATE_ACCOUNT_TYPES: Exclude<AccountTypeKey, 'other' | 'workbuddy'>[] = [
   'kiro',
   'openai',
   'compatible',
@@ -30,6 +31,12 @@ export const CREATE_ACCOUNT_TYPES: Exclude<AccountTypeKey, 'other'>[] = [
   'deepseek',
   'codex',
 ];
+
+/**
+ * WorkBuddy 不在上面的固定清单里：它是 WorkBuddy 插件提供的账号类型，插件在运行时才出现在选择器里，
+ * 选中后不填表单，而是在弹窗里走插件的浏览器登录（已有的凭证用「批量导入」）。
+ */
+export const WORKBUDDY_ACCOUNT_TYPE = 'workbuddy' as const;
 
 export const OPENAI_COMPATIBLE_PROVIDER = 'OpenAI-compatible';
 export const ANTHROPIC_DEFAULT_BASE_URL = 'https://api.anthropic.com/v1';
@@ -132,6 +139,8 @@ export function accountTypeLabel(type: AccountTypeKey): string {
       return 'DeepSeek API Key';
     case 'codex':
       return t('Codex（ChatGPT 账号）');
+    case 'workbuddy':
+      return 'WorkBuddy';
     default:
       return t('其他类型');
   }
@@ -152,6 +161,8 @@ export function accountTypeCaption(type: AccountTypeKey): string {
       return t('DeepSeek 官方 Key，已内置接口地址');
     case 'codex':
       return t('ChatGPT 账号，浏览器授权或手动填写令牌');
+    case 'workbuddy':
+      return t('腾讯 WorkBuddy 账号，浏览器登录');
     default:
       return '';
   }
@@ -174,6 +185,10 @@ export function accountTypeNotice(type: AccountTypeKey): string {
       );
     case 'codex':
       return t('Codex 账号使用 ChatGPT 订阅额度。推荐用浏览器授权登录，无需手动复制令牌。');
+    case 'workbuddy':
+      return t(
+        'WorkBuddy 账号由 WorkBuddy 插件管理：在浏览器里登录后自动添加。已有凭证（包括 WorkBuddy Manager 导出的文件）请用页面上的「批量导入」。',
+      );
     default:
       return '';
   }

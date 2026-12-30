@@ -3,10 +3,12 @@ package tech.starryapi.proxy.tier;
 import java.util.Objects;
 import java.util.function.UnaryOperator;
 import tech.starryapi.platform.xproto.ChatWireSanitizer;
+import tech.starryapi.platform.xproto.ChatWireSanitizer.Wire;
 import tech.starryapi.platform.xproto.PairRegistry;
 import tech.starryapi.platform.xproto.RequestFeatureDetector;
 import tech.starryapi.platform.xproto.RequestFeatureDetector.Detected;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * What a relay needs to know of the request as the client sent it (design 3, step 5b and 7.9): the features it asks for,
@@ -36,11 +38,32 @@ import tools.jackson.databind.JsonNode;
  *     default of the model, which a Responses request that names no limit is given (design 7.10). A relay is not
  *     given it: its output is the maximum its mapping states, or 4,096 ({@link XpEligibility}). A limit the client
  *     wrote, and the 4,096 the other entries give, are sent to a relay as they are
+ * @param promptInjection what plugins add to the prompt of the request ({@code PromptInjectionProvider}), as the Chat body
+ *     of a relay takes it: it is handed the body the sanitizer and the canonicalizer made for a member, and gives it back
+ *     with the injected text in it, the same body when nothing is added. Null when nothing is added, and when the body a
+ *     relay is given is the planned body, which carries the injected text already (the Chat entry; a Messages entry whose
+ *     facade has no converter). The Messages and Gemini entries are planned over the Chat body their native conversion made,
+ *     which the injection was made into, but their relays are given the body their own converter made of the original,
+ *     which it was not: the same injection is made into that body, after the sanitizer (which tells the system prompt of
+ *     Claude Code from its billing header by the text the conversion made of it) and the canonicalizer, and before the body
+ *     is linted and its input is estimated, so that the text is in what the relay is sent, in the estimate its window is
+ *     judged by and in the reservation of its tier ({@link XpEligibility}). It never edits the body it is given
  */
-public record TierEntryFacts(Detected detected, JsonNode entryDigest, UnaryOperator<JsonNode> chatConversion, boolean gatewayOutput) {
+public record TierEntryFacts(
+    Detected detected,
+    JsonNode entryDigest,
+    UnaryOperator<JsonNode> chatConversion,
+    boolean gatewayOutput,
+    UnaryOperator<ObjectNode> promptInjection
+) {
 
     public TierEntryFacts {
         Objects.requireNonNull(detected, "detected");
+    }
+
+    /** Facts for a request to which no plugin adds anything that its relays would miss. */
+    public TierEntryFacts(Detected detected, JsonNode entryDigest, UnaryOperator<JsonNode> chatConversion, boolean gatewayOutput) {
+        this(detected, entryDigest, chatConversion, gatewayOutput, null);
     }
 
     /** Facts for a request whose output limit is not the gateway's own, planned over a body that is converted for a relay. */
@@ -79,12 +102,29 @@ public record TierEntryFacts(Detected detected, JsonNode entryDigest, UnaryOpera
 
     /** The same facts, with the conversion that makes the planned body into the Chat body of a relay. */
     public TierEntryFacts withChatConversion(UnaryOperator<JsonNode> conversion) {
-        return new TierEntryFacts(detected, entryDigest, conversion, gatewayOutput);
+        return new TierEntryFacts(detected, entryDigest, conversion, gatewayOutput, promptInjection);
     }
 
     /** The same facts, saying whether the output limit of the planned body is the gateway's own. */
     public TierEntryFacts withGatewayOutput(boolean gatewayOutput) {
-        return new TierEntryFacts(detected, entryDigest, chatConversion, gatewayOutput);
+        return new TierEntryFacts(detected, entryDigest, chatConversion, gatewayOutput, promptInjection);
+    }
+
+    /** The same facts, with the injection that puts the text plugins add to the prompt into the Chat body of a relay. */
+    public TierEntryFacts withPromptInjection(UnaryOperator<ObjectNode> injection) {
+        return new TierEntryFacts(detected, entryDigest, chatConversion, gatewayOutput, injection);
+    }
+
+    /**
+     * The body a member is sent, with what plugins add to the prompt in it; the same wire when there is nothing to add. The
+     * degraded features are the sanitizer's and the canonicalizer's and stay as they were: an addition is no loss.
+     */
+    Wire prompted(Wire wire) {
+        if (promptInjection == null) {
+            return wire;
+        }
+        ObjectNode injected = promptInjection.apply(wire.body());
+        return injected == wire.body() ? wire : new Wire(injected, wire.degraded());
     }
 
     /**

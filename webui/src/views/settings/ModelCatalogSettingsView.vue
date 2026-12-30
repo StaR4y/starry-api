@@ -19,6 +19,7 @@
     Rank,
     Refresh,
     RefreshLeft,
+    Setting,
   } from '@element-plus/icons-vue';
   import PageSection from '@/components/PageSection.vue';
   import ProviderLogo from '@/components/ProviderLogo.vue';
@@ -32,7 +33,8 @@
     modelPriceChip,
     normalizeModelCatalogDisplay,
   } from '@/views/models/catalogDisplay';
-  import { modelsApi, systemApi } from '@/api';
+  import { modelPricingApi, modelsApi, systemApi } from '@/api';
+  import { copyText as copyToClipboard } from '@/utils/clipboard';
   import { canonicalCatalogProvider, getProviderOrder, orderOf } from '@/platforms/models';
   import type {
     ManagedModel,
@@ -40,11 +42,17 @@
     UpsertManagedModelRequest,
   } from '@/types/api';
   import { isFirstClassAccountProvider } from '@/views/accounts/utils';
+  import WorkBuddyDrawer from '@/components/workbuddy/WorkBuddyDrawer.vue';
+  import {
+    createWorkBuddyPanel,
+    provideWorkBuddyPanel,
+  } from '@/components/workbuddy/useWorkBuddy';
 
   type Workspace = 'catalog' | 'order' | 'pricing' | 'style';
 
   const router = useRouter();
   const loading = ref(false);
+  const syncingOfficial = ref(false);
   const submitting = ref(false);
   const orderSaving = ref(false);
   const displaySaving = ref(false);
@@ -63,6 +71,8 @@
   const dialogVisible = ref(false);
   const dialogAdvancedOpen = ref(false);
   const formRef = ref<FormInstance>();
+  const pricingPanelRef = ref<InstanceType<typeof ModelCatalogPricingPanel> | null>(null);
+  let loadSeq = 0;
   let orderTimer: ReturnType<typeof setTimeout> | undefined;
   let displayTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -217,12 +227,14 @@
   }
 
   async function load() {
+    const seq = ++loadSeq;
     loading.value = true;
     try {
       const [catalog, view] = await Promise.all([
         modelsApi.list(),
         systemApi.modelCatalogDisplay().catch(() => null),
       ]);
+      if (seq !== loadSeq) return;
       models.value = catalog;
       if (view) {
         display.value = normalizeModelCatalogDisplay(view.display);
@@ -235,10 +247,18 @@
         orderProvider.value = providerGroups.value[0]?.provider || '';
       }
     } catch {
-      ElMessage.error(t('模型目录加载失败'));
+      if (seq === loadSeq) {
+        ElMessage.error(t('模型目录加载失败'));
+      }
     } finally {
-      loading.value = false;
+      if (seq === loadSeq) {
+        loading.value = false;
+      }
     }
+  }
+
+  async function refreshAll() {
+    await Promise.all([load(), pricingPanelRef.value?.refreshCatalogAndSource()]);
   }
 
   function openCreate() {
@@ -377,10 +397,24 @@
 
   async function copyText(text: string) {
     try {
-      await navigator.clipboard.writeText(text);
+      await copyToClipboard(text);
       ElMessage.success(t('已复制模型 ID'));
     } catch {
       ElMessage.warning(t('复制失败，请手动复制'));
+    }
+  }
+
+  async function syncOfficialCatalog() {
+    syncingOfficial.value = true;
+    try {
+      const status = await modelPricingApi.refresh();
+      await Promise.all([load(), pricingPanelRef.value?.refreshCatalogAndSource()]);
+      ElMessage.success(t('已同步官方模型目录（{p0} 条价格记录）', { p0: status.catalogEntries }));
+    } catch {
+      // The shared HTTP client reports the error; refresh status if the pricing panel is mounted.
+      await pricingPanelRef.value?.refreshCatalogAndSource();
+    } finally {
+      syncingOfficial.value = false;
     }
   }
 
@@ -522,6 +556,23 @@
     }
   }
 
+  /* ============= WorkBuddy（插件） ============= */
+  // WorkBuddy 的模型同步和设置放在它的厂商下面：选中 WorkBuddy 厂商时出现「同步与设置」，打开一个抽屉。
+  // 插件没装或没运行（读不到状态）时没有这个入口，页面和以前一样。账号的登录、导入在账号管理里。
+  const workbuddy = createWorkBuddyPanel('workbuddy', {
+    idlePolling: false,
+    onModelsSynced: () => void load(),
+  });
+  provideWorkBuddyPanel(workbuddy);
+  const workbuddyDrawer = ref(false);
+  const showWorkBuddy = computed(
+    () =>
+      workbuddy.phase.value === 'ready' &&
+      !!workbuddy.state.value &&
+      vendorFilter.value === workbuddy.state.value.vendor.name,
+  );
+
+  onMounted(() => workbuddy.start());
   onMounted(load);
   onBeforeUnmount(() => {
     if (orderTimer) clearTimeout(orderTimer);
@@ -535,7 +586,10 @@
       <span>{{ summary }}</span>
     </template>
     <template #actions>
-      <el-button :icon="Refresh" :loading="loading" @click="load">{{ t('刷新') }}</el-button>
+      <el-button :icon="Refresh" :loading="syncingOfficial" :disabled="loading" @click="syncOfficialCatalog">
+        {{ t('同步官方模型') }}
+      </el-button>
+      <el-button :icon="Refresh" :loading="loading" @click="refreshAll">{{ t('刷新') }}</el-button>
       <el-button type="primary" :icon="Plus" @click="openCreate">{{ t('添加模型') }}</el-button>
     </template>
 
@@ -570,6 +624,9 @@
           @click="removeVendor(vendorFilter)"
         >
           {{ t('删除厂商') }}
+        </el-button>
+        <el-button v-if="showWorkBuddy" type="primary" plain :icon="Setting" @click="workbuddyDrawer = true">
+          {{ t('WorkBuddy 同步与设置') }}
         </el-button>
       </div>
 
@@ -749,7 +806,7 @@
     </div>
 
     <div v-if="workspace === 'pricing'" class="workspace">
-      <ModelCatalogPricingPanel @saved="load" />
+      <ModelCatalogPricingPanel ref="pricingPanelRef" @saved="load" />
     </div>
 
     <div v-show="workspace === 'style'" class="workspace">
@@ -764,6 +821,8 @@
       <ModelCatalogStylePanel :model-value="display" @update:model-value="onDisplayChange" />
     </div>
   </PageSection>
+
+  <WorkBuddyDrawer v-model:visible="workbuddyDrawer" />
 
   <el-dialog
     v-model="dialogVisible"

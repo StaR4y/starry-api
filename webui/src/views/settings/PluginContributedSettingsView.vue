@@ -6,6 +6,7 @@
   import { Check, Refresh, Cpu } from '@element-plus/icons-vue';
   import PageSection from '@/components/PageSection.vue';
   import { pluginsApi, type PluginModuleSettings, type PluginSettingField } from '@/api/plugins';
+  import { pluginPanelFor } from './plugin-panels';
 
   const route = useRoute();
   const loading = ref(false);
@@ -15,11 +16,15 @@
   const form = reactive<Record<string, any>>({});
 
   const pluginId = computed(() => String(route.params.pluginId ?? ''));
+  /** 插件声明了控制台自带的面板（settings.json 的 view）时，整页交给它；否则显示下面的通用表单 */
+  const panel = computed(() => pluginPanelFor(page.value?.view));
 
   function fieldDefault(field: PluginSettingField) {
     if (field.default !== undefined && field.default !== null) return field.default;
     if (field.type === 'switch') return false;
+    if (field.type === 'models') return [];
     if (field.type === 'number' || field.type === 'slider') return field.min ?? 0;
+    if (field.type === 'select') return field.options?.[0] ?? '';
     return '';
   }
 
@@ -66,7 +71,8 @@
 </script>
 
 <template>
-  <PageSection :title="page?.title || t('插件设置')" :subtitle="t('内容与界面')" :icon="Cpu">
+  <component :is="panel" v-if="panel" :key="pluginId" :plugin-id="pluginId" :page="page" />
+  <PageSection v-else :title="page?.title || t('插件设置')" :subtitle="t('内容与界面')" :icon="Cpu">
     <template #actions>
       <el-tooltip :content="t('重新加载')">
         <el-button
@@ -119,6 +125,32 @@
             :key="model.id"
             :label="`${model.id} · ${model.provider}`"
             :value="model.id"
+          />
+        </el-select>
+        <el-select
+          v-else-if="field.type === 'models'"
+          v-model="form[field.key]"
+          multiple
+          filterable
+          allow-create
+          default-first-option
+          collapse-tags
+          collapse-tags-tooltip
+          :placeholder="t('从模型管理里选择，留空表示全部')"
+        >
+          <el-option
+            v-for="model in page?.models ?? []"
+            :key="model.id"
+            :label="`${model.id} · ${model.provider}`"
+            :value="model.id"
+          />
+        </el-select>
+        <el-select v-else-if="field.type === 'select'" v-model="form[field.key]">
+          <el-option
+            v-for="option in field.options ?? []"
+            :key="option"
+            :label="option"
+            :value="option"
           />
         </el-select>
         <el-input-number

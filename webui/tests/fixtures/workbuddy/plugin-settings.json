@@ -1,0 +1,8 @@
+{
+  "assistant": false,
+  "rpc": {
+    "read": ["panel.state"],
+    "write": ["login.start", "login.check", "login.cancel", "account.import", "account.refresh", "account.check", "account.remove", "account.register", "models.sync", "settings.save"]
+  },
+  "fields": []
+}

@@ -1,0 +1,745 @@
+{
+ "account.check.notfound": {
+  "ok": false,
+  "code": "not-found",
+  "message": "找不到这个账号"
+ },
+ "account.check.ok": {
+  "ok": true,
+  "account": {
+   "accountId": "wb-10001",
+   "uid": "10001",
+   "nickname": "测试用户",
+   "site": "cn",
+   "realm": "cn",
+   "enterprise": false,
+   "status": "ok",
+   "statusNote": "",
+   "expiresAt": "2027-01-09T06:00:00Z",
+   "lastRefreshAt": "2026-11-10T06:00:00Z",
+   "lastUsedAt": null,
+   "credits": {
+    "remaining": 80,
+    "total": 100,
+    "checkedAt": "2026-11-10T06:00:00Z"
+   },
+   "models": 2,
+   "hostRegistered": true
+  }
+ },
+ "account.check.restricted": {
+  "ok": true,
+  "account": {
+   "accountId": "wb-10001",
+   "uid": "10001",
+   "nickname": "测试用户",
+   "site": "cn",
+   "realm": "cn",
+   "enterprise": false,
+   "status": "ok",
+   "statusNote": "",
+   "expiresAt": "2027-01-09T04:31:30Z",
+   "lastRefreshAt": "2026-11-10T04:31:30Z",
+   "lastUsedAt": null,
+   "credits": {
+    "remaining": 80,
+    "total": 100,
+    "checkedAt": "2026-11-10T04:31:30Z"
+   },
+   "models": 2,
+   "hostRegistered": true
+  }
+ },
+ "account.check.restricted.n2": {
+  "ok": true,
+  "account": {
+   "accountId": "wb-n2",
+   "uid": "n2",
+   "nickname": "第二个号",
+   "site": "cn",
+   "realm": "cn",
+   "enterprise": false,
+   "status": "ok",
+   "statusNote": "",
+   "expiresAt": "2026-11-20T04:00:00Z",
+   "lastRefreshAt": null,
+   "lastUsedAt": null,
+   "credits": {
+    "remaining": 80,
+    "total": 100,
+    "checkedAt": "2026-11-10T04:31:30Z"
+   },
+   "models": 2,
+   "hostRegistered": true
+  }
+ },
+ "account.check.upstream": {
+  "ok": false,
+  "code": "upstream",
+  "message": "上游返回了意料之外的响应（HTTP 500）"
+ },
+ "account.refresh.badid": {
+  "ok": false,
+  "code": "not-found",
+  "message": "找不到这个账号"
+ },
+ "account.refresh.notfound": {
+  "ok": false,
+  "code": "not-found",
+  "message": "找不到这个账号"
+ },
+ "account.refresh.ok": {
+  "ok": true,
+  "account": {
+   "accountId": "wb-10001",
+   "uid": "10001",
+   "nickname": "测试用户",
+   "site": "cn",
+   "realm": "cn",
+   "enterprise": false,
+   "status": "ok",
+   "statusNote": "",
+   "expiresAt": "2027-01-09T06:00:00Z",
+   "lastRefreshAt": "2026-11-10T06:00:00Z",
+   "lastUsedAt": null,
+   "credits": {
+    "remaining": 80,
+    "total": 100,
+    "checkedAt": "2026-11-10T04:00:00Z"
+   },
+   "models": 2,
+   "hostRegistered": true
+  }
+ },
+ "account.refresh.orphan": {
+  "ok": false,
+  "code": "invalid",
+  "message": "这个账号没有凭证，请重新登录",
+  "field": "accountId"
+ },
+ "account.refresh.reauth": {
+  "ok": false,
+  "code": "upstream",
+  "message": "上游暂时刷新不了令牌，稍后再试"
+ },
+ "account.refresh.rejected": {
+  "ok": false,
+  "code": "upstream",
+  "message": "上游暂时刷新不了令牌，稍后再试"
+ },
+ "account.refresh.restricted": {
+  "ok": true,
+  "account": {
+   "accountId": "wb-10001",
+   "uid": "10001",
+   "nickname": "测试用户",
+   "site": "cn",
+   "realm": "cn",
+   "enterprise": false,
+   "status": "error",
+   "statusNote": "被上游限制，已不再派请求给它；重新登录、导入新的凭证，或「检查」时余额接口正常，即可恢复，否则 约 6 小时后会自动再放一个请求去试探（上游发来了明确的账号限制通知，上游业务码 11140）",
+   "expiresAt": "2027-01-09T04:31:30Z",
+   "lastRefreshAt": "2026-11-10T04:31:30Z",
+   "lastUsedAt": null,
+   "credits": {
+    "remaining": 80,
+    "total": 100,
+    "checkedAt": "2026-11-10T04:00:00Z"
+   },
+   "models": 2,
+   "hostRegistered": true
+  }
+ },
+ "account.register.hostfail": {
+  "ok": false,
+  "code": "host",
+  "message": "宿主的开发者模式没有开启，插件调不了管理接口（系统设置 → 插件开发）"
+ },
+ "account.register.notfound": {
+  "ok": false,
+  "code": "not-found",
+  "message": "找不到这个账号"
+ },
+ "account.register.ok": {
+  "ok": true,
+  "account": {
+   "accountId": "wb-10001",
+   "uid": "10001",
+   "nickname": "测试用户",
+   "site": "cn",
+   "realm": "cn",
+   "enterprise": false,
+   "status": "ok",
+   "statusNote": "刷新令牌已被上游拒绝，访问令牌还在用；它到期前请重新登录（现在不会因此停用账号）",
+   "expiresAt": "2027-01-09T06:00:00Z",
+   "lastRefreshAt": "2026-11-10T06:00:00Z",
+   "lastUsedAt": null,
+   "credits": {
+    "remaining": 80,
+    "total": 100,
+    "checkedAt": "2026-11-10T06:00:00Z"
+   },
+   "models": 2,
+   "hostRegistered": true
+  }
+ },
+ "account.register.orphan": {
+  "ok": false,
+  "code": "invalid",
+  "message": "这个账号在插件里没有凭证，没法登记；请重新登录",
+  "field": "accountId"
+ },
+ "account.remove.hostfail": {
+  "ok": false,
+  "code": "host",
+  "message": "宿主的开发者模式没有开启，插件调不了管理接口（系统设置 → 插件开发）；账号没有被移除，插件里的凭证也没有动，修好之后可以再删一次"
+ },
+ "account.remove.keephost": {
+  "ok": true
+ },
+ "account.remove.notfound": {
+  "ok": false,
+  "code": "not-found",
+  "message": "找不到这个账号"
+ },
+ "account.remove.ok": {
+  "ok": true
+ },
+ "import.again.batch": {
+  "ok": true,
+  "imported": [
+   {
+    "accountId": "wb-n1",
+    "nickname": "昵称一",
+    "site": "cn",
+    "replaced": true
+   },
+   {
+    "accountId": "wb-n1x",
+    "nickname": "新来的",
+    "site": "cn"
+   }
+  ],
+  "skipped": [
+   {
+    "index": 2,
+    "reason": "和前面的账号是同一个（uid 相同）"
+   }
+  ]
+ },
+ "import.again.newer": {
+  "ok": true,
+  "imported": [
+   {
+    "accountId": "wb-n1",
+    "nickname": "昵称一",
+    "site": "cn",
+    "replaced": true
+   }
+  ],
+  "skipped": []
+ },
+ "import.again.older": {
+  "ok": true,
+  "imported": [],
+  "skipped": [
+   {
+    "index": 0,
+    "reason": "已有更新的凭证，没有覆盖"
+   }
+  ]
+ },
+ "import.again.same": {
+  "ok": true,
+  "imported": [
+   {
+    "accountId": "wb-n1",
+    "nickname": "昵称一",
+    "site": "cn",
+    "replaced": true
+   }
+  ],
+  "skipped": []
+ },
+ "import.collision.first": {
+  "ok": true,
+  "imported": [
+   {
+    "accountId": "wb-col_1--986a5830",
+    "nickname": "",
+    "site": "cn"
+   }
+  ],
+  "skipped": []
+ },
+ "import.collision.second": {
+  "ok": true,
+  "imported": [
+   {
+    "accountId": "wb-col_1",
+    "nickname": "",
+    "site": "cn"
+   }
+  ],
+  "skipped": []
+ },
+ "import.domain.nosite": {
+  "ok": true,
+  "imported": [
+   {
+    "accountId": "wb-dom1",
+    "nickname": "国际凭证",
+    "site": "intl"
+   },
+   {
+    "accountId": "wb-dom2",
+    "nickname": "旧版凭证",
+    "site": "workbuddy"
+   }
+  ],
+  "skipped": []
+ },
+ "import.domain.withsite.cn": {
+  "ok": true,
+  "imported": [
+   {
+    "accountId": "wb-dom3",
+    "nickname": "国际凭证 3",
+    "site": "intl"
+   },
+   {
+    "accountId": "wb-dom4",
+    "nickname": "旧版凭证 4",
+    "site": "workbuddy"
+   }
+  ],
+  "skipped": []
+ },
+ "import.hostdown": {
+  "ok": true,
+  "imported": [
+   {
+    "accountId": "wb-hd1",
+    "nickname": "宿主不可用",
+    "site": "cn"
+   }
+  ],
+  "skipped": []
+ },
+ "import.ids.shapes": {
+  "ok": true,
+  "imported": [
+   {
+    "accountId": "wb-user_a_x--f26fe8d4",
+    "nickname": "",
+    "site": "cn"
+   },
+   {
+    "accountId": "wb-upper-123--2af04254",
+    "nickname": "",
+    "site": "cn"
+   },
+   {
+    "accountId": "wb-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx--42f2d973",
+    "nickname": "",
+    "site": "cn"
+   },
+   {
+    "accountId": "wb-user_a_x",
+    "nickname": "",
+    "site": "cn"
+   },
+   {
+    "accountId": "wb-plain--uid--42c5c146",
+    "nickname": "",
+    "site": "cn"
+   }
+  ],
+  "skipped": []
+ },
+ "import.invalid.blank": {
+  "ok": false,
+  "code": "invalid",
+  "message": "缺少 text",
+  "field": "text"
+ },
+ "import.invalid.empty": {
+  "ok": false,
+  "code": "invalid",
+  "message": "里面没有账号",
+  "field": "text"
+ },
+ "import.invalid.json": {
+  "ok": false,
+  "code": "invalid",
+  "message": "粘贴的内容不是合法的 JSON",
+  "field": "text"
+ },
+ "import.invalid.notext": {
+  "ok": false,
+  "code": "invalid",
+  "message": "缺少 text",
+  "field": "text"
+ },
+ "import.invalid.site": {
+  "ok": false,
+  "code": "invalid",
+  "message": "站点必须是 cn、intl 或 workbuddy",
+  "field": "site"
+ },
+ "import.mixed": {
+  "ok": true,
+  "imported": [
+   {
+    "accountId": "wb-n1",
+    "nickname": "昵称一",
+    "site": "cn"
+   },
+   {
+    "accountId": "wb-f1",
+    "nickname": "扁平",
+    "site": "workbuddy"
+   },
+   {
+    "accountId": "wb-apikey-2915657699c4",
+    "nickname": "",
+    "site": "cn"
+   }
+  ],
+  "skipped": [
+   {
+    "index": 3,
+    "reason": "缺少 accessToken"
+   },
+   {
+    "index": 4,
+    "reason": "凭证必须是 JSON 对象"
+   },
+   {
+    "index": 5,
+    "reason": "凭证必须是 JSON 对象"
+   },
+   {
+    "index": 6,
+    "reason": "和前面的账号是同一个（uid 相同）"
+   },
+   {
+    "index": 7,
+    "reason": "accessToken 含有空白或控制字符"
+   },
+   {
+    "index": 8,
+    "reason": "uid 含有不允许的字符或太长"
+   },
+   {
+    "index": 9,
+    "reason": "凭证必须是 JSON 对象"
+   },
+   {
+    "index": 10,
+    "reason": "凭证必须是 JSON 对象"
+   },
+   {
+    "index": 11,
+    "reason": "缺少 accessToken"
+   }
+  ]
+ },
+ "import.older.batch": {
+  "ok": true,
+  "imported": [
+   {
+    "accountId": "wb-broken1",
+    "nickname": "需要重登的",
+    "site": "cn",
+    "replaced": true
+   }
+  ],
+  "skipped": [
+   {
+    "index": 0,
+    "reason": "已有更新的凭证，没有覆盖"
+   }
+  ]
+ },
+ "import.older.error": {
+  "ok": true,
+  "imported": [
+   {
+    "accountId": "wb-broken2",
+    "nickname": "出错的",
+    "site": "cn",
+    "replaced": true
+   }
+  ],
+  "skipped": []
+ },
+ "import.older.healthy": {
+  "ok": true,
+  "imported": [],
+  "skipped": [
+   {
+    "index": 0,
+    "reason": "已有更新的凭证，没有覆盖"
+   }
+  ]
+ },
+ "import.older.orphan": {
+  "ok": true,
+  "imported": [
+   {
+    "accountId": "wb-orphan2",
+    "nickname": "孤儿号",
+    "site": "cn"
+   }
+  ],
+  "skipped": []
+ },
+ "import.older.reauth": {
+  "ok": true,
+  "imported": [
+   {
+    "accountId": "wb-broken1",
+    "nickname": "需要重登的",
+    "site": "cn",
+    "replaced": true
+   }
+  ],
+  "skipped": []
+ },
+ "import.single.invalid": {
+  "ok": true,
+  "imported": [],
+  "skipped": [
+   {
+    "index": 0,
+    "reason": "缺少 accessToken"
+   }
+  ]
+ },
+ "import.site.cn": {
+  "ok": true,
+  "imported": [
+   {
+    "accountId": "wb-c1",
+    "nickname": "",
+    "site": "cn"
+   }
+  ],
+  "skipped": []
+ },
+ "import.site.intl": {
+  "ok": true,
+  "imported": [
+   {
+    "accountId": "wb-a1",
+    "nickname": "",
+    "site": "intl"
+   }
+  ],
+  "skipped": []
+ },
+ "login.cancel": {
+  "ok": true
+ },
+ "login.cancel.notfound": {
+  "ok": false,
+  "code": "not-found",
+  "message": "找不到这次登录（可能已经结束并被清掉了）"
+ },
+ "login.check.done": {
+  "ok": true,
+  "login": {
+   "loginId": "05fb03fe-a7db-4b8e-9bc8-1b3d875dcab2",
+   "site": "cn",
+   "status": "done",
+   "startedAt": "2026-11-10T04:00:00Z",
+   "expiresAt": "2026-11-10T04:15:00Z",
+   "message": "登录成功",
+   "accountId": "wb-10001"
+  }
+ },
+ "login.check.expired.intl": {
+  "ok": true,
+  "login": {
+   "loginId": "e1bbace9-6975-4351-bcd7-ae4fac1e76a0",
+   "site": "intl",
+   "status": "expired",
+   "startedAt": "2026-11-10T04:00:00Z",
+   "expiresAt": "2026-11-10T04:15:00Z",
+   "message": "登录已超时（15 分钟），请重新开始"
+  }
+ },
+ "login.check.expired": {
+  "ok": true,
+  "login": {
+   "loginId": "af4f16e1-01e8-4b1d-81b1-24a2c2bfd7ee",
+   "site": "cn",
+   "status": "expired",
+   "startedAt": "2026-11-10T04:00:00Z",
+   "expiresAt": "2026-11-10T04:15:00Z",
+   "message": "登录已超时（15 分钟），请重新开始"
+  }
+ },
+ "login.check.failed": {
+  "ok": true,
+  "login": {
+   "loginId": "e4f39238-2727-4492-a40c-840015d47f7e",
+   "site": "cn",
+   "status": "failed",
+   "startedAt": "2026-11-10T04:00:00Z",
+   "expiresAt": "2026-11-10T04:15:00Z",
+   "message": "登录被拒绝：这个站点的许可席位已满（12005）"
+  }
+ },
+ "login.check.notfound": {
+  "ok": false,
+  "code": "not-found",
+  "message": "找不到这次登录（可能已经结束并被清掉了）"
+ },
+ "login.check.pending": {
+  "ok": true,
+  "login": {
+   "loginId": "95e77e6a-c228-4258-874a-00dedabff673",
+   "site": "cn",
+   "status": "pending",
+   "authUrl": "https://www.codebuddy.cn/login?state=STATE-FIXTURE-0001&platform=workbuddy",
+   "startedAt": "2026-11-10T04:00:00Z",
+   "expiresAt": "2026-11-10T04:15:00Z",
+   "message": "请在浏览器里打开授权链接并完成登录"
+  }
+ },
+ "login.start.busy": {
+  "ok": false,
+  "code": "busy",
+  "message": "同时进行的登录最多 4 个，先完成或取消一个"
+ },
+ "login.start.cn": {
+  "ok": true,
+  "login": {
+   "loginId": "95e77e6a-c228-4258-874a-00dedabff673",
+   "site": "cn",
+   "status": "pending",
+   "authUrl": "https://www.codebuddy.cn/login?state=STATE-FIXTURE-0001&platform=workbuddy",
+   "startedAt": "2026-11-10T04:00:00Z",
+   "expiresAt": "2026-11-10T04:15:00Z",
+   "message": "请在浏览器里打开授权链接并完成登录"
+  }
+ },
+ "login.start.intl": {
+  "ok": true,
+  "login": {
+   "loginId": "eae6540f-41b0-4855-a348-8effd6716627",
+   "site": "intl",
+   "status": "pending",
+   "authUrl": "https://www.codebuddy.cn/login?state=STATE-FIXTURE-0001&platform=workbuddy",
+   "startedAt": "2026-11-10T04:00:00Z",
+   "expiresAt": "2026-11-10T04:15:00Z",
+   "message": "请在浏览器里打开授权链接并完成登录"
+  }
+ },
+ "login.start.invalidsite": {
+  "ok": false,
+  "code": "invalid",
+  "message": "站点必须是 cn、intl 或 workbuddy",
+  "field": "site"
+ },
+ "login.start.upstream": {
+  "ok": false,
+  "code": "upstream",
+  "message": "无法开始登录：上游没有响应"
+ },
+ "login.start.workbuddy": {
+  "ok": true,
+  "login": {
+   "loginId": "5044c934-cfbb-4931-a775-9390cfdb935c",
+   "site": "workbuddy",
+   "status": "pending",
+   "authUrl": "https://www.codebuddy.cn/login?state=STATE-FIXTURE-0001&platform=workbuddy",
+   "startedAt": "2026-11-10T04:00:00Z",
+   "expiresAt": "2026-11-10T04:15:00Z",
+   "message": "请在浏览器里打开授权链接并完成登录"
+  }
+ },
+ "models.sync.background": {
+  "ok": true,
+  "added": 0,
+  "existing": 0,
+  "offline": 0,
+  "note": "同步还在后台进行，稍后刷新看结果"
+ },
+ "models.sync.failure.host": {
+  "ok": false,
+  "code": "host",
+  "message": "宿主的开发者模式没有开启，插件调不了管理接口（系统设置 → 插件开发）"
+ },
+ "models.sync.failure.upstream": {
+  "ok": false,
+  "code": "upstream",
+  "message": "没能从上游拉到模型目录，用的是已有的清单；1 个账号的模型目录没拉到"
+ },
+ "models.sync.force": {
+  "ok": true,
+  "added": 1,
+  "existing": 40,
+  "offline": 39,
+  "note": ""
+ },
+ "models.sync.ok": {
+  "ok": true,
+  "added": 0,
+  "existing": 41,
+  "offline": 39,
+  "note": ""
+ },
+ "settings.save.bad.allowDataUse": {
+  "ok": false,
+  "code": "invalid",
+  "message": "需要 true 或 false",
+  "field": "allowDataUse"
+ },
+ "settings.save.bad.autoSync": {
+  "ok": false,
+  "code": "invalid",
+  "message": "需要 true 或 false",
+  "field": "autoSync"
+ },
+ "settings.save.bad.loginProxyChannelId": {
+  "ok": false,
+  "code": "invalid",
+  "message": "出口代理通道必须是 UUID，或者留空表示直连",
+  "field": "loginProxyChannelId"
+ },
+ "settings.save.bad.refreshAheadMinutes": {
+  "ok": false,
+  "code": "invalid",
+  "message": "需要 5 到 1440 之间的整数",
+  "field": "refreshAheadMinutes"
+ },
+ "settings.save.bad.syncIntervalMinutes": {
+  "ok": false,
+  "code": "invalid",
+  "message": "需要 15 到 10080 之间的整数",
+  "field": "syncIntervalMinutes"
+ },
+ "settings.save.changed": {
+  "ok": true,
+  "settings": {
+   "autoSync": false,
+   "syncIntervalMinutes": 30,
+   "refreshAheadMinutes": 120,
+   "loginProxyChannelId": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+   "allowDataUse": true
+  }
+ },
+ "settings.save.defaults": {
+  "ok": true,
+  "settings": {
+   "autoSync": true,
+   "syncIntervalMinutes": 360,
+   "refreshAheadMinutes": 60,
+   "loginProxyChannelId": "",
+   "allowDataUse": false
+  }
+ }
+}

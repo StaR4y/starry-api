@@ -9,6 +9,7 @@
     "test:i18n": "node --test tests/i18n.test.mjs",
     "test:documentation": "node --test tests/documentMarkdown.test.mjs",
     "test:source-tiers": "node --test tests/sourceTiers.test.mjs",
+    "test:prompt-inject": "node --test tests/promptInject.test.mjs",
     "test:legal": "node --test tests/legalConsent.test.mjs tests/thirdPartyNotices.test.mjs",
     "test:links": "node --test tests/webLink.test.mjs",
     "dev": "vite",

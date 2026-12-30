@@ -262,6 +262,30 @@ class ModelCatalogManagementServiceTest {
             });
     }
 
+    @Test
+    void acceptsOpenAiResponsesRequestFormatForResponsesModels() {
+        ModelDtos.UpsertManagedModelRequest request = new ModelDtos.UpsertManagedModelRequest(
+            "gpt-5.3-codex",
+            "GPT-5.3 Codex",
+            null,
+            "OpenAI",
+            "Codex",
+            "gpt-5.3-codex",
+            "OPENAI_RESPONSES",
+            "/v1/responses",
+            400_000,
+            "OpenAI Responses model",
+            true
+        );
+
+        ModelDtos.ManagedModelResponse result = service.upsert(request).block();
+
+        assertThat(result).isNotNull();
+        assertThat(result.requestFormat()).isEqualTo("OPENAI_RESPONSES");
+        assertThat(result.endpoint()).isEqualTo("/v1/responses");
+        assertThat(result.contextWindow()).isEqualTo(400_000);
+    }
+
     private ModelDtos.UpsertManagedModelRequest request(
         String id,
         String name,

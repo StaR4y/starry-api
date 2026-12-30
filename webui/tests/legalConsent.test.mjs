@@ -297,7 +297,10 @@ test('no page links to the licence, the source or the disclaimer, or shows a cop
 });
 
 test('turning on plugins needs the plugin agreement read and accepted, here and on the server, and the guide points to it', () => {
-  const view = readFileSync('src/views/settings/PluginSettingsView.vue', 'utf8');
+  const page = readFileSync('src/views/settings/PluginSettingsView.vue', 'utf8');
+  assert.match(page, /<DeveloperModeDialog\b/, 'the plugin page turns developer mode on through its dialog');
+  assert.ok(!page.includes('pluginsApi.enable('), 'and in no other way');
+  const view = readFileSync('src/views/settings/components/plugins/DeveloperModeDialog.vue', 'utf8');
   assert.ok(view.includes('kind="plugin"'), 'the developer-mode dialog shows the plugin agreement');
   assert.ok(view.includes('data-test="plugin-agreement-accept"'));
   assert.match(view, /:disabled="busy \|\| !agreement \|\| !agreementRead"/, 'the box opens once the agreement has been read');
@@ -306,7 +309,7 @@ test('turning on plugins needs the plugin agreement read and accepted, here and 
   const security = read('service/src/main/java/tech/starryapi/plugin/PluginSecurityService.java');
   assert.match(security, /if \(!request\.acceptRisk\(\)\) return Mono\.error\(error\(HttpStatus\.BAD_REQUEST,\s*"PLUGIN_RISK_ACCEPTANCE_REQUIRED"/);
   assert.ok(security.includes('"PLUGIN_AGREEMENT_CHANGED"'));
-  assert.ok(security.includes('plugin agreement accepted'));
+  assert.ok(security.includes('.note("agreement", agreed)'), 'the audit names the text that was accepted');
   const guide = read('docs/PLUGINS.md');
   assert.ok(guide.includes('](legal/PLUGIN_AGREEMENT.md)'), 'docs/PLUGINS.md must link the plugin agreement');
   for (const file of ['docs/legal/PLUGIN_AGREEMENT.md', 'docs/legal/PLUGIN_AGREEMENT.en.md']) {

@@ -5,9 +5,15 @@ include 'plugin-api'
 include 'service'
 include 'webui'
 
+// Optional plugin projects, each checked before it is included so a checkout without them still builds.
+// The two in-repo reference plugins live in the Develop directory, two levels above this checkout
+// (starry-api sits at Develop/Java/starry-api), not inside the repository.
 def optionalPlugins = [
     'plugin-whale-widget': '../whale-whidget-plugin',
     'plugin-dynamic-island': '../dynamic-island-plugin',
+    'plugin-ops-sentinel': '../../ops-sentinel',
+    'plugin-prompt-inject': '../../prompt-inject',
+    'plugin-workbuddy': '../../workbuddy',
 ]
 optionalPlugins.each { name, relative ->
     def directory = file(relative)

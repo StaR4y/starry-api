@@ -7,15 +7,25 @@
    * - 列表 / 新增 / 编辑 / 删除
    * - 启用/停用、挂起/恢复（reset）
    * - 批量 JSON 导入（支持 upsert）
+   * - WorkBuddy（插件提供的账号类型）：新建时浏览器登录、批量导入里导入凭证、表格里显示令牌与积分状态、
+   *   行内刷新令牌 / 查询积分 / 重新登记 / 重新登录、删除时连同插件里的凭证一起删（插件没运行时这些入口都不出现）
    * - 号源分级：「号源级别」列、按号池筛选、勾选账号后批量设为号池
    *
    * 各对话框已抽离至 ./components/（AccountFormDialog / ImportDialog /
    * TestDetailDialog），本组件只保留列表与调度逻辑。
    * 账号池分级熔断策略与停用账号定期复检已统一迁移至系统设置页（views/settings）。
    */
-  import { computed, onMounted, reactive, ref } from 'vue';
+  import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
   import { ElMessage, ElMessageBox } from 'element-plus';
-  import { CreditCard, MoreFilled, Paperclip, Plus, Refresh, Search } from '@element-plus/icons-vue';
+  import {
+    CreditCard,
+    MoreFilled,
+    Paperclip,
+    Plus,
+    Refresh,
+    Search,
+    VideoPlay,
+  } from '@element-plus/icons-vue';
   import PageSection from '@/components/PageSection.vue';
   import MetricsPanel, { type MetricPanelItem } from '@/components/MetricsPanel.vue';
   import AppIcon from './components/AppIcon.vue';
@@ -25,8 +35,28 @@
   import AccountFormDialog from './components/AccountFormDialog.vue';
   import ImportDialog from './components/ImportDialog.vue';
   import TestDetailDialog from './components/TestDetailDialog.vue';
+  import BatchTestResultDialog from './components/BatchTestResultDialog.vue';
+  import BulkTestDialog from './components/BulkTestDialog.vue';
+  import BulkTestProgress from './components/BulkTestProgress.vue';
+  import {
+    failedItem,
+    inactiveKind,
+    pickScope,
+    skippedItem,
+    type BulkTestScope,
+  } from './bulkTest';
+  import { useBulkAccountTest, type BulkTestRunOptions } from './useBulkTest';
   import ChatGptOAuthDialog from './components/ChatGptOAuthDialog.vue';
   import SetSourceTierDialog from './components/SetSourceTierDialog.vue';
+  import WorkBuddyNotices from '@/components/workbuddy/WorkBuddyNotices.vue';
+  import WorkBuddyQuotaCell from '@/components/workbuddy/WorkBuddyQuotaCell.vue';
+  import WorkBuddyRowNote from '@/components/workbuddy/WorkBuddyRowNote.vue';
+  import WorkBuddyStatusNote from '@/components/workbuddy/WorkBuddyStatusNote.vue';
+  import {
+    createWorkBuddyPanel,
+    provideWorkBuddyPanel,
+  } from '@/components/workbuddy/useWorkBuddy';
+  import type { AccountTypeKey } from './components/account-form/accountTypes';
   import { accountsApi } from '@/api';
   import { sourceTiersApi, type SourceTierPlacements } from '@/api/sourceTiers';
   import {
@@ -210,6 +240,9 @@
       const nextAccounts = await accountsApi.list();
       if (generation !== accountDataGeneration) return;
       accounts.value = nextAccounts;
+      if (workbuddy.phase.value === 'ready') void workbuddy.load();
+      // 宿主里有 WorkBuddy 的账号、插件的状态却没读到过（刚好赶上插件在重载）：这次刷新时再试一次
+      else if (nextAccounts.some(hasWorkBuddyBaseUrl)) void workbuddy.probe();
       void loadPlacements();
       if (loadQuotas) loadOpenAiQuotas(generation);
     } catch (err) {
@@ -228,9 +261,13 @@
   const formMode = ref<'create' | 'edit'>('create');
   const editingAccount = ref<Account | null>(null);
 
-  function openCreate() {
+  /** 新建账号的弹窗一打开就选好的类型（WorkBuddy 账号需要重新登录时） */
+  const createInitialType = ref<AccountTypeKey | undefined>(undefined);
+
+  function openCreate(type?: AccountTypeKey) {
     formMode.value = 'create';
     editingAccount.value = null;
+    createInitialType.value = type;
     formVisible.value = true;
   }
 
@@ -238,6 +275,84 @@
     formMode.value = 'edit';
     editingAccount.value = row;
     formVisible.value = true;
+  }
+
+  /* ============= WorkBuddy（插件） ============= */
+  // WorkBuddy 的账号是宿主里的普通账号，真正的凭证只在 WorkBuddy 插件里：这里读插件的状态来显示令牌和积分、
+  // 提供登录与导入。插件没装或没运行（读不到状态）时这些入口都不出现，页面和以前完全一样。
+
+  let reloadTimer: ReturnType<typeof setTimeout> | undefined;
+  let leaving = false;
+
+  /** 账号刚被插件添加 / 导入 / 移除：马上读一次，宿主里的登记可能晚几秒，几秒后再读一次 */
+  function loadAccountsSoon() {
+    if (leaving) return;
+    void loadAccounts();
+    clearTimeout(reloadTimer);
+    reloadTimer = setTimeout(() => {
+      if (!leaving) void loadAccounts();
+    }, 4000);
+  }
+  onBeforeUnmount(() => {
+    leaving = true;
+    clearTimeout(reloadTimer);
+  });
+
+  const workbuddy = createWorkBuddyPanel('workbuddy', {
+    // 没有登录在等授权时不轮询：状态随账号列表一起刷新
+    idlePolling: false,
+    onAccountsChanged: loadAccountsSoon,
+    onTrackedLoginDone: () => {
+      formVisible.value = false;
+    },
+  });
+  provideWorkBuddyPanel(workbuddy);
+
+  const workbuddyById = computed(
+    () => new Map(workbuddy.rows.value.map((row) => [row.accountId, row] as const)),
+  );
+
+  /** Base URL 指向 WorkBuddy 插件（plugin://workbuddy/…）：宿主里有这样的账号，就说明插件应该在运行 */
+  function hasWorkBuddyBaseUrl(account: Account) {
+    return (account.baseUrl ?? '').toLowerCase().startsWith('plugin://workbuddy/');
+  }
+
+  /**
+   * 这个宿主账号是不是 WorkBuddy 插件建的：厂商名和 Base URL 都对得上（插件移除账号时也按这两条认，认不出的它不动）。
+   * 插件没在运行时都不是。插件的状态里账号最多列 100 个，所以不能用「插件里有这一行」来判断。
+   */
+  function isWorkBuddyAccount(account: Account) {
+    if (workbuddy.phase.value !== 'ready') return false;
+    const vendor = (workbuddy.state.value?.vendor.name ?? '').toLowerCase();
+    if (!vendor || (account.provider ?? '').toLowerCase() !== vendor) return false;
+    return (account.baseUrl ?? '')
+      .toLowerCase()
+      .startsWith(`plugin://workbuddy/${account.accountId.toLowerCase()}/`);
+  }
+
+  /** 这个宿主账号在 WorkBuddy 插件里的那一行；不是 WorkBuddy 的账号、插件没在运行、或排在插件列出的范围之外时是 null */
+  function workbuddyRow(account: Account) {
+    if (!isWorkBuddyAccount(account)) return null;
+    return workbuddyById.value.get(account.accountId) ?? null;
+  }
+
+  function workbuddyAccountOf(accountId: string) {
+    return workbuddy.accounts.value.find((account) => account.accountId === accountId);
+  }
+
+  async function runWorkBuddyCommand(command: string, row: Account) {
+    const account = workbuddyAccountOf(row.accountId);
+    if (command === 'wb-relogin') {
+      // 登回同一个站点：国际站的账号默认选国内站，登上去的是另一个账号，原来那个还是要重新登录
+      if (account) workbuddy.dialog.site = account.site;
+      openCreate('workbuddy');
+    } else if (account && command === 'wb-refresh') {
+      await workbuddy.refreshAccount(account);
+    } else if (account && command === 'wb-check') {
+      await workbuddy.checkAccount(account);
+    } else if (account && command === 'wb-register') {
+      await workbuddy.registerAccount(account);
+    }
   }
 
   const chatGptOAuthVisible = ref(false);
@@ -301,6 +416,29 @@
   }
 
   async function removeAccount(row: Account) {
+    if (isWorkBuddyAccount(row)) {
+      // WorkBuddy 的账号不走宿主自己的删除：只删宿主里的账号会把凭证留在插件里，而页面上又看不到它。
+      // 插件的状态里没有这一行（账号太多、排在列出的范围之外）的也一样走插件
+      const name = workbuddyRow(row)?.title || row.email || row.accountId;
+      await ElMessageBox.confirm(
+        t('确认删除 WorkBuddy 账号 {p0}？插件里的凭证和宿主里的账号都会删除，操作不可恢复。', {
+          p0: name,
+        }),
+        t('危险操作'),
+        {
+          get confirmButtonText() {
+            return t('删除');
+          },
+          get cancelButtonText() {
+            return t('取消');
+          },
+          type: 'error',
+        },
+      ).catch(() => Promise.reject(new Error('cancel')));
+      // 成功失败表格都会重新读（onAccountsChanged）：失败时宿主里的账号可能已经删掉了
+      await workbuddy.removeAccount({ accountId: row.accountId, nickname: name });
+      return;
+    }
     await ElMessageBox.confirm(
       t('确认删除账号 {p0}？操作不可恢复。', { p0: row.accountId }),
       t('危险操作'),
@@ -543,6 +681,99 @@
     }
   }
 
+  /* ============= 一键测试所有账号 ============= */
+  // 排队、并发、汇总在 bulkTest.ts，运行状态在 useBulkTest.ts；这里只管「测一个账号」怎么测、测完怎么更新页面。
+  // 每个账号单独发一次测试请求（用它自己在「测试」里选的模型），所以结果一个个出来，随时可以停。
+
+  const bulkDialogVisible = ref(false);
+  const bulkResultVisible = ref(false);
+
+  function inactiveReason(kind: ReturnType<typeof inactiveKind>) {
+    if (kind === 'disabled') return t('账号已停用');
+    if (kind === 'suspended') return t('账号已挂起');
+    return t('账号额度已用完');
+  }
+
+  async function testOneForBulk(account: Account, options: BulkTestRunOptions) {
+    // 已停用 / 挂起 / 额度用完的账号默认不测（也就不会被「更新账号状态」改动）
+    const inactive = inactiveKind(account);
+    if (inactive && !options.includeInactive) {
+      return skippedItem(account, inactiveReason(inactive));
+    }
+    const model = selectedTestModel(account);
+    const result = await accountsApi.test(
+      {
+        accountIds: [account.accountId],
+        onlyEnabled: !options.includeInactive,
+        model,
+        prompt: testOptions.prompt,
+        maxConcurrency: 1,
+        updateStatus: options.updateStatus,
+      },
+      // 一个账号测失败是结果的一部分，不弹全局提示；上游慢的账号给足时间，免得还没测完就算超时
+      { silent: true, timeout: 120_000 },
+    );
+    return result.items[0] ?? failedItem(account, new Error(t('后台没有返回这个账号的测试结果')), model);
+  }
+
+  const bulk = useBulkAccountTest({
+    run: testOneForBulk,
+    onItem: (account, item) => {
+      latestTestResults.value[account.accountId] = item;
+    },
+    onDone: async (result, info) => {
+      // 测试可能改了账号的状态、用量和最近使用时间
+      await loadAccounts();
+      const counts = { p0: result.success, p1: result.failed, p2: result.skipped };
+      const text = info.stopped
+        ? t('已停止：测了 {p0} 个账号，成功 {p1}，失败 {p2}，跳过 {p3}', {
+            p0: result.total,
+            p1: result.success,
+            p2: result.failed,
+            p3: result.skipped,
+          })
+        : t('测试完成：成功 {p0}，失败 {p1}，跳过 {p2}', counts);
+      if (result.failed > 0) ElMessage.warning(text);
+      else ElMessage.success(text);
+    },
+  });
+  // 解构出来才能在模板里直接当值用（嵌在对象里的 ref 模板不会自动解开）
+  const {
+    running: bulkRunning,
+    stopping: bulkStopping,
+    total: bulkTotal,
+    done: bulkDone,
+    success: bulkSuccess,
+    failed: bulkFailed,
+    skipped: bulkSkipped,
+    notRun: bulkNotRun,
+    result: bulkResult,
+  } = bulk;
+
+  function openBulkTest() {
+    if (bulkRunning.value) return;
+    bulkDialogVisible.value = true;
+  }
+
+  function startBulkTest(scope: BulkTestScope, options: BulkTestRunOptions) {
+    const targets = pickScope(scope, {
+      all: accounts.value,
+      filtered: visibleAccounts.value,
+      selected: selection.value,
+    });
+    bulkDialogVisible.value = false;
+    if (targets.length === 0) {
+      ElMessage.info(t('没有可测试的账号'));
+      return;
+    }
+    void bulk.start(targets, options);
+  }
+
+  function showBulkDetail(item: TestAccountItem) {
+    testDetail.value = item;
+    testDetailVisible.value = true;
+  }
+
   /* ============= 批量导入 ============= */
   // 导入解析、提交与结果展示已迁移至 components/ImportDialog.vue
 
@@ -573,12 +804,15 @@
       resetAccount(row);
     } else if (command === 'reauthorize') {
       openChatGptOAuth(row.accountId);
+    } else if (command.startsWith('wb-')) {
+      void runWorkBuddyCommand(command, row);
     } else if (command === 'remove') {
       removeAccount(row);
     }
   }
 
   onMounted(async () => {
+    workbuddy.start();
     await Promise.all([loadAccounts(), loadTestModelOptions()]);
   });
 </script>
@@ -587,8 +821,16 @@
   <div class="account-list-view">
     <PageSection :title="t('账号管理')" :subtitle="t('上游资源')" :icon="CreditCard">
       <template #actions>
-        <el-button type="primary" :icon="Plus" @click="openCreate">{{ t('新建账号') }}</el-button>
+        <el-button type="primary" :icon="Plus" @click="openCreate()">{{ t('新建账号') }}</el-button>
         <el-button @click="openImport">{{ t('批量导入') }}</el-button>
+        <el-button
+          :icon="VideoPlay"
+          :loading="bulkRunning"
+          :disabled="loading || accounts.length === 0"
+          @click="openBulkTest"
+        >
+          {{ t('一键测试') }}
+        </el-button>
         <el-button
           type="danger"
           plain
@@ -650,6 +892,23 @@
         </el-tooltip>
       </template>
 
+      <WorkBuddyNotices @resume="openCreate('workbuddy')" />
+
+      <BulkTestProgress
+        :running="bulkRunning"
+        :stopping="bulkStopping"
+        :total="bulkTotal"
+        :done="bulkDone"
+        :success="bulkSuccess"
+        :failed="bulkFailed"
+        :skipped="bulkSkipped"
+        :not-run="bulkNotRun"
+        :result="bulkResult"
+        @stop="bulk.stop"
+        @show-result="bulkResultVisible = true"
+        @dismiss="bulk.dismiss"
+      />
+
       <el-table
         v-loading="loading"
         class="account-table"
@@ -662,7 +921,7 @@
             :description="hasFilter ? t('没有匹配的账号，试试换个筛选条件') : t('还没有上游账号')"
           >
             <template v-if="!hasFilter">
-              <el-button type="primary" :icon="Plus" @click="openCreate">
+              <el-button type="primary" :icon="Plus" @click="openCreate()">
                 {{
                   t('新建账号')
                 }}
@@ -689,6 +948,7 @@
               <span class="id-subtext" :title="row.accountId">{{
                 shorten(row.accountId, 10, 6)
               }}</span>
+              <WorkBuddyRowNote v-if="workbuddyRow(row)" :row="workbuddyRow(row)!" />
             </div>
           </template>
         </el-table-column>
@@ -707,6 +967,7 @@
             <span class="account-state" :class="`is-${statusOf(row).tone}`">
               <i />{{ statusOf(row).label }}
             </span>
+            <WorkBuddyStatusNote v-if="workbuddyRow(row)" :row="workbuddyRow(row)!" />
           </template>
         </el-table-column>
         <el-table-column v-if="showTiers" :label="t('号源级别')" min-width="150">
@@ -739,7 +1000,14 @@
         </el-table-column>
         <el-table-column :label="t('可用配额')" width="180">
           <template #default="{ row }">
+            <WorkBuddyQuotaCell
+              v-if="workbuddyRow(row)"
+              :row="workbuddyRow(row)!"
+              :checking="workbuddy.isBusy(`account:${row.accountId}:check`)"
+              @check="runWorkBuddyCommand('wb-check', row)"
+            />
             <QuotaCell
+              v-else
               :account="row"
               :quota-state="openAiQuotas[row.accountId]"
               @refresh="(accountId) => fetchOpenAiQuota(accountId, true)"
@@ -769,7 +1037,7 @@
                 v-model:only-enabled="testOptions.onlyEnabled"
                 v-model:update-status="testOptions.updateStatus"
                 :latest-test="latestTest(row.accountId)"
-                :testing="testingAccountId === row.accountId"
+                :testing="testingAccountId === row.accountId || bulk.isActive(row.accountId)"
                 :model-options="testModelsFor(row)"
                 @ensure-model="ensureTestModel(row)"
                 @test="testAccount(row)"
@@ -789,6 +1057,24 @@
                     <el-dropdown-item v-if="isCodexAccount(row)" command="reauthorize">
                       {{ t('重新授权') }}
                     </el-dropdown-item>
+                    <template v-if="workbuddyRow(row)">
+                      <el-dropdown-item
+                        v-if="workbuddyRow(row)!.actions.refresh"
+                        command="wb-refresh"
+                        divided
+                      >
+                        {{ t('刷新令牌') }}
+                      </el-dropdown-item>
+                      <el-dropdown-item command="wb-check" :divided="!workbuddyRow(row)!.actions.refresh">
+                        {{ t('查询积分') }}
+                      </el-dropdown-item>
+                      <el-dropdown-item v-if="workbuddyRow(row)!.actions.register" command="wb-register">
+                        {{ t('重新登记到宿主') }}
+                      </el-dropdown-item>
+                      <el-dropdown-item v-if="workbuddyRow(row)!.actions.relogin" command="wb-relogin">
+                        {{ t('重新登录') }}
+                      </el-dropdown-item>
+                    </template>
                     <el-dropdown-item command="remove" divided>
                       <span class="dropdown-danger-text">{{ t('删除') }}</span>
                     </el-dropdown-item>
@@ -806,6 +1092,7 @@
       v-model:visible="formVisible"
       :mode="formMode"
       :account="editingAccount"
+      :initial-type="createInitialType"
       @saved="
         () => {
           void loadAccounts();
@@ -819,6 +1106,20 @@
 
     <!-- 单账号测试结果对话框已抽离至 ./components/TestDetailDialog.vue -->
     <TestDetailDialog v-model:visible="testDetailVisible" :detail="testDetail" />
+
+    <!-- 一键测试：确认对话框（范围、并发、是否更新状态）和结束后的结果对话框 -->
+    <BulkTestDialog
+      v-model:visible="bulkDialogVisible"
+      :all-count="accounts.length"
+      :filtered-count="hasFilter ? visibleAccounts.length : null"
+      :selected-count="selection.length"
+      @start="startBulkTest"
+    />
+    <BatchTestResultDialog
+      v-model:visible="bulkResultVisible"
+      :result="bulkResult"
+      @show-detail="showBulkDetail"
+    />
 
     <ChatGptOAuthDialog
       v-model:visible="chatGptOAuthVisible"

@@ -137,10 +137,10 @@
         trigger: 'blur',
       },
       {
-        min: 12,
+        min: 10,
         max: 128,
         get message() {
-          return t('密码长度须为 12–128 位');
+          return t('密码长度须为 10–128 位');
         },
         trigger: 'blur',
       },

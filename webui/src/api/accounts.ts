@@ -105,9 +105,13 @@ export const accountsApi = {
   reset(accountId: string) {
     return unwrap<Account>(http.post<ApiResponse<Account>>(`/admin/accounts/${accountId}/reset`));
   },
-  test(payload: TestAccountsRequest) {
+  /**
+   * silent：失败不弹全局提示（一键测试里一个账号失败是结果的一部分，由结果显示）；
+   * timeout：单次请求的超时毫秒数（上游慢的账号，测试可能超过默认的 30 秒）。
+   */
+  test(payload: TestAccountsRequest, options: { silent?: boolean; timeout?: number } = {}) {
     return unwrap<TestAccountsResult>(
-      http.post<ApiResponse<TestAccountsResult>>('/admin/accounts/test', payload),
+      http.post<ApiResponse<TestAccountsResult>>('/admin/accounts/test', payload, options),
     );
   },
   runDisabledScheduledTest() {

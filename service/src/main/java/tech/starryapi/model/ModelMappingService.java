@@ -160,16 +160,18 @@ public class ModelMappingService {
         if (pattern == null || model == null) {
             return false;
         }
-        if (pattern.length() > MAX_MODEL_PATTERN_LENGTH || model.length() > MAX_MODEL_PATTERN_LENGTH) {
+        String normalizedPattern = pattern.trim();
+        String normalizedModel = model.trim();
+        if (normalizedPattern.length() > MAX_MODEL_PATTERN_LENGTH || normalizedModel.length() > MAX_MODEL_PATTERN_LENGTH) {
             return false;
         }
-        if ("*".equals(pattern)) {
+        if ("*".equals(normalizedPattern)) {
             return true;
         }
-        if (!pattern.contains("*")) {
-            return pattern.equalsIgnoreCase(model);
+        if (!normalizedPattern.contains("*")) {
+            return normalizedPattern.equalsIgnoreCase(normalizedModel);
         }
-        return wildcardMatches(pattern, model);
+        return wildcardMatches(normalizedPattern, normalizedModel);
     }
 
     private boolean wildcardMatches(String pattern, String model) {

@@ -25,6 +25,9 @@
   import AccountProxySection from './account-form/AccountProxySection.vue';
   import AccountRoutingSection from './account-form/AccountRoutingSection.vue';
   import AccountTypeSection from './account-form/AccountTypeSection.vue';
+  import FormSection from './account-form/FormSection.vue';
+  import LoginPane from '@/components/workbuddy/LoginPane.vue';
+  import { useWorkBuddyPanelOptional } from '@/components/workbuddy/useWorkBuddy';
   import {
     accountTypeOf,
     credentialSpec,
@@ -45,6 +48,8 @@
     visible: boolean;
     mode: 'create' | 'edit';
     account: Account | null;
+    /** 新建时一打开就选好的类型（比如 WorkBuddy 账号需要重新登录时） */
+    initialType?: AccountTypeKey;
   }>();
 
   const emit = defineEmits<{
@@ -78,6 +83,15 @@
   const isChatGptLogin = computed(
     () =>
       props.mode === 'create' && accountType.value === 'codex' && createMethod.value === 'chatgpt',
+  );
+  /** WorkBuddy：不填表单，在弹窗里走插件的浏览器登录（和 Codex 的浏览器授权一样，隐藏下面的表单和提交按钮） */
+  const isWorkBuddyLogin = computed(
+    () => props.mode === 'create' && accountType.value === 'workbuddy',
+  );
+  const loginOnly = computed(() => isChatGptLogin.value || isWorkBuddyLogin.value);
+  /** 编辑一个由插件提供的账号（Base URL 是 plugin://…，比如 WorkBuddy）：凭证和 Base URL 由插件管理，这里不能改 */
+  const isPluginAccount = computed(
+    () => props.mode === 'edit' && /^plugin:\/\//i.test((props.account?.baseUrl ?? '').trim()),
   );
   const selectedVendor = computed(
     () => compatibleVendors.value.find((vendor) => vendor.name === form.catalogVendor) ?? null,
@@ -130,6 +144,11 @@
             return;
           }
           if (text && !/^https?:\/\//i.test(text)) {
+            // 插件提供的账号（Base URL 是 plugin://…）编辑时原样保留；其它账号只能填 http(s) 地址
+            if (isPluginAccount.value && text === (props.account?.baseUrl ?? '').trim()) {
+              callback();
+              return;
+            }
             callback(new Error(t('Base URL 必须以 http:// 或 https:// 开头')));
             return;
           }
@@ -224,10 +243,22 @@
         fillFromAccount(props.account);
         void routing.loadForEdit(props.account.accountId);
       }
+      if (props.mode === 'create' && props.initialType) selectType(props.initialType);
       void routing.resolveNow();
       void nextTick(() => {
         initializing = false;
       });
+    },
+  );
+
+  // WorkBuddy 登录页显示着（新建账号、选了 WorkBuddy）时告诉面板「对话框开着」：登录的结果就在里面显示，登录完成时才由它
+  // 让页面把这个表单收起来；表单关了、或换去别的类型 / 编辑账号就收起来（还在等授权的登录继续列在页面顶部，不会丢）
+  const workbuddy = useWorkBuddyPanelOptional();
+  watch(
+    () => props.visible && isWorkBuddyLogin.value,
+    (shown) => {
+      if (shown) workbuddy?.openAdd();
+      else workbuddy?.closeAdd();
     },
   );
 
@@ -301,14 +332,33 @@
       @submit.prevent
     >
       <AccountTypeSection :vendor="selectedVendor" @select="selectType" />
+      <FormSection
+        v-if="isWorkBuddyLogin"
+        :title="t('WorkBuddy 登录')"
+        :description="t('选站点，在浏览器里登录并授权；插件在后台拿到令牌后账号会自动出现在列表里。')"
+      >
+        <LoginPane />
+      </FormSection>
       <AccountBasicSection
-        v-if="!isChatGptLogin"
+        v-if="!loginOnly"
         :vendors="compatibleVendors"
         :vendors-loading="vendorsLoading"
         @add-vendor="goAddVendorModel"
       />
-      <AccountCredentialSection :active="visible" @oauth-saved="emit('saved')" />
-      <template v-if="!isChatGptLogin">
+      <FormSection v-if="isPluginAccount" :title="t('凭证')">
+        <el-alert
+          type="info"
+          show-icon
+          :closable="false"
+          :title="t('这个账号由插件提供，凭证和 Base URL 由插件管理，这里不能改。')"
+        />
+      </FormSection>
+      <AccountCredentialSection
+        v-else-if="!isWorkBuddyLogin"
+        :active="visible"
+        @oauth-saved="emit('saved')"
+      />
+      <template v-if="!loginOnly">
         <AccountProxySection />
         <AccountRoutingSection v-model:open="routingOpen" />
         <AccountMoreSection v-model:open="moreOpen" />
@@ -317,14 +367,9 @@
 
     <template #footer>
       <el-button @click="visibleValue = false">
-        {{ isChatGptLogin ? t('关闭') : t('取消') }}
+        {{ loginOnly ? t('关闭') : t('取消') }}
       </el-button>
-      <el-button
-        v-if="!isChatGptLogin"
-        type="primary"
-        :loading="formSubmitting"
-        @click="submitForm"
-      >
+      <el-button v-if="!loginOnly" type="primary" :loading="formSubmitting" @click="submitForm">
         {{ t('提交') }}
       </el-button>
     </template>

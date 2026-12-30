@@ -3,6 +3,7 @@ package tech.starryapi.plugin;
 import java.time.Duration;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ScheduledFuture;
@@ -55,7 +56,7 @@ final class PluginTaskScheduler implements PluginTasks, AutoCloseable {
         try {
             task.future = delay == 0 ? executor.schedule(task, initial, TimeUnit.NANOSECONDS)
                 : executor.scheduleWithFixedDelay(task, initial, delay, TimeUnit.NANOSECONDS);
-            logs.add(plugin, PluginContext.Level.DEBUG, "TASK_SCHEDULED " + name);
+            logs.host(plugin, PluginContext.Level.DEBUG, "TASK_SCHEDULED", "", Map.of("task", name, "repeats", delay > 0));
             return task;
         } catch (RuntimeException failure) {
             tasks.remove(task);
@@ -104,7 +105,8 @@ final class PluginTaskScheduler implements PluginTasks, AutoCloseable {
         @Override public void run() {
             if (disposed.get() || !active.getAsBoolean()) { dispose(); return; }
             try { callback.run(); }
-            catch (Exception | LinkageError | AssertionError failure) { logs.failure(plugin, "TASK_FAILED " + name, failure); }
+            // The executor would keep it to itself, and not run a repeating task again.
+            catch (Throwable failure) { logs.failure(plugin, "TASK_FAILED", Map.of("task", name), failure); }
             finally {
                 if (!repeating) {
                     disposed.set(true);
@@ -119,7 +121,7 @@ final class PluginTaskScheduler implements PluginTasks, AutoCloseable {
                 tasks.remove(this);
                 if (future != null) future.cancel(true);
             }
-            logs.add(plugin, PluginContext.Level.DEBUG, "TASK_CANCELLED " + name);
+            logs.host(plugin, PluginContext.Level.DEBUG, "TASK_CANCELLED", "", Map.of("task", name));
         }
 
         @Override public boolean isDisposed() { return disposed.get(); }

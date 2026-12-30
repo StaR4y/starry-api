@@ -13,6 +13,7 @@
     pricingFromPublicModel,
   } from './catalogDisplay';
   import { systemApi } from '@/api';
+  import { copyText as copyToClipboard } from '@/utils/clipboard';
   import {
     canonicalCatalogProvider,
     getFamilyOrder,
@@ -235,7 +236,7 @@
 
   async function copyText(text: string, message: string) {
     try {
-      await navigator.clipboard.writeText(text);
+      await copyToClipboard(text);
       ElMessage.success(message);
     } catch {
       ElMessage.warning(t('复制失败，请手动复制'));

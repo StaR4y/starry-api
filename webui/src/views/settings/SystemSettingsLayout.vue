@@ -178,7 +178,7 @@
     pluginPages.value.forEach((page) => {
       const item: SettingsItem = {
         name: `settings-plugin:${page.pluginId}`,
-        label: page.title,
+        label: t(page.title),
         icon: Operation,
         pluginId: page.pluginId,
       };

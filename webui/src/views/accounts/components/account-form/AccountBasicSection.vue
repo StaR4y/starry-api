@@ -22,6 +22,10 @@
   const { mode, accountType, form } = useAccountFormContext();
 
   const isCompatible = computed(() => accountType.value === 'compatible');
+  /** 编辑由插件提供的账号（Base URL 是 plugin://…）：厂商是插件定的，改了插件就认不出这个账号了 */
+  const pluginServed = computed(
+    () => mode.value === 'edit' && /^plugin:\/\//i.test(form.baseUrl.trim()),
+  );
   const selectedVendor = computed(
     () => props.vendors.find((vendor) => vendor.name === form.catalogVendor) ?? null,
   );
@@ -53,6 +57,7 @@
             :model-value="form.catalogVendor"
             filterable
             class="af-full"
+            :disabled="pluginServed"
             :loading="vendorsLoading"
             :placeholder="t('选择已添加的 OpenAI 兼容厂商')"
             @change="(vendor: string) => applyVendorToForm(form, vendor)"

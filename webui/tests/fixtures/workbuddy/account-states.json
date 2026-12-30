@@ -1,0 +1,252 @@
+{
+ "restricted": [
+  {
+   "accountId": "wb-10001",
+   "uid": "10001",
+   "nickname": "测试用户",
+   "site": "cn",
+   "realm": "cn",
+   "enterprise": false,
+   "status": "error",
+   "statusNote": "被上游限制，已不再派请求给它；重新登录、导入新的凭证，或「检查」时余额接口正常，即可恢复，否则 约 6 小时后会自动再放一个请求去试探（上游发来了明确的账号限制通知，上游业务码 11140）",
+   "expiresAt": "2027-01-09T04:00:00Z",
+   "lastRefreshAt": "2026-11-10T04:00:00Z",
+   "lastUsedAt": null,
+   "credits": {
+    "remaining": 80,
+    "total": 100,
+    "checkedAt": "2026-11-10T04:00:00Z"
+   },
+   "models": 2,
+   "hostRegistered": true
+  }
+ ],
+ "restrictedFiveHours": [
+  {
+   "accountId": "wb-10001",
+   "uid": "10001",
+   "nickname": "测试用户",
+   "site": "cn",
+   "realm": "cn",
+   "enterprise": false,
+   "status": "error",
+   "statusNote": "被上游限制，已不再派请求给它；重新登录、导入新的凭证，或「检查」时余额接口正常，即可恢复，否则 约 1 小时后会自动再放一个请求去试探（上游发来了明确的账号限制通知，上游业务码 11140）",
+   "expiresAt": "2027-01-09T04:00:00Z",
+   "lastRefreshAt": "2026-11-10T04:00:00Z",
+   "lastUsedAt": null,
+   "credits": {
+    "remaining": 80,
+    "total": 100,
+    "checkedAt": "2026-11-10T04:00:00Z"
+   },
+   "models": 2,
+   "hostRegistered": true
+  }
+ ],
+ "flagExpired": [
+  {
+   "accountId": "wb-10001",
+   "uid": "10001",
+   "nickname": "测试用户",
+   "site": "cn",
+   "realm": "cn",
+   "enterprise": false,
+   "status": "ok",
+   "statusNote": "",
+   "expiresAt": "2027-01-09T04:00:00Z",
+   "lastRefreshAt": "2026-11-10T04:00:00Z",
+   "lastUsedAt": null,
+   "credits": {
+    "remaining": 80,
+    "total": 100,
+    "checkedAt": "2026-11-10T04:00:00Z"
+   },
+   "models": 2,
+   "hostRegistered": true
+  }
+ ],
+ "restrictedReauth": [
+  {
+   "accountId": "wb-10001",
+   "uid": "10001",
+   "nickname": "测试用户",
+   "site": "cn",
+   "realm": "cn",
+   "enterprise": false,
+   "status": "reauth",
+   "statusNote": "刷新令牌已被上游拒绝（12153），需要重新登录",
+   "expiresAt": "2027-01-09T04:00:00Z",
+   "lastRefreshAt": "2026-11-10T04:00:00Z",
+   "lastUsedAt": null,
+   "credits": {
+    "remaining": 80,
+    "total": 100,
+    "checkedAt": "2026-11-10T04:00:00Z"
+   },
+   "models": 2,
+   "hostRegistered": true
+  }
+ ],
+ "noRefreshToken": [
+  {
+   "accountId": "wb-apikey-eec3904faef5",
+   "uid": "apikey-eec3904faef5",
+   "nickname": "",
+   "site": "cn",
+   "realm": "cn",
+   "enterprise": false,
+   "status": "ok",
+   "statusNote": "",
+   "expiresAt": null,
+   "lastRefreshAt": null,
+   "lastUsedAt": null,
+   "credits": null,
+   "models": 2,
+   "hostRegistered": true
+  },
+  {
+   "accountId": "wb-norefresh",
+   "uid": "norefresh",
+   "nickname": "没有刷新令牌",
+   "site": "cn",
+   "realm": "cn",
+   "enterprise": false,
+   "status": "ok",
+   "statusNote": "这个账号没有刷新令牌，访问令牌到期后需要重新登录",
+   "expiresAt": "2026-12-10T04:00:00Z",
+   "lastRefreshAt": null,
+   "lastUsedAt": null,
+   "credits": {
+    "remaining": 80,
+    "total": 100,
+    "checkedAt": "2026-11-10T04:00:00Z"
+   },
+   "models": 2,
+   "hostRegistered": true
+  },
+  {
+   "accountId": "wb-norefresh2",
+   "uid": "norefresh2",
+   "nickname": "没有刷新令牌且快到期",
+   "site": "cn",
+   "realm": "cn",
+   "enterprise": false,
+   "status": "expiring",
+   "statusNote": "这个账号没有刷新令牌，访问令牌到期后需要重新登录",
+   "expiresAt": "2026-11-10T04:20:00Z",
+   "lastRefreshAt": null,
+   "lastUsedAt": null,
+   "credits": {
+    "remaining": 80,
+    "total": 100,
+    "checkedAt": "2026-11-10T04:00:00Z"
+   },
+   "models": 2,
+   "hostRegistered": true
+  }
+ ],
+ "afterBrokenImports": [
+  {
+   "accountId": "wb-broken1",
+   "uid": "broken1",
+   "nickname": "需要重登的",
+   "site": "cn",
+   "realm": "cn",
+   "enterprise": false,
+   "status": "ok",
+   "statusNote": "",
+   "expiresAt": "2026-11-30T04:00:00Z",
+   "lastRefreshAt": null,
+   "lastUsedAt": null,
+   "credits": {
+    "remaining": 80,
+    "total": 100,
+    "checkedAt": "2026-11-10T04:00:00Z"
+   },
+   "models": 2,
+   "hostRegistered": true
+  },
+  {
+   "accountId": "wb-broken2",
+   "uid": "broken2",
+   "nickname": "出错的",
+   "site": "cn",
+   "realm": "cn",
+   "enterprise": false,
+   "status": "ok",
+   "statusNote": "",
+   "expiresAt": "2026-11-30T04:00:00Z",
+   "lastRefreshAt": null,
+   "lastUsedAt": null,
+   "credits": {
+    "remaining": 80,
+    "total": 100,
+    "checkedAt": "2026-11-10T04:00:00Z"
+   },
+   "models": 2,
+   "hostRegistered": true
+  },
+  {
+   "accountId": "wb-healthy1",
+   "uid": "healthy1",
+   "nickname": "好好的",
+   "site": "cn",
+   "realm": "cn",
+   "enterprise": false,
+   "status": "ok",
+   "statusNote": "",
+   "expiresAt": "2027-01-09T04:00:00Z",
+   "lastRefreshAt": null,
+   "lastUsedAt": null,
+   "credits": {
+    "remaining": 80,
+    "total": 100,
+    "checkedAt": "2026-11-10T04:00:00Z"
+   },
+   "models": 2,
+   "hostRegistered": true
+  },
+  {
+   "accountId": "wb-orphan2",
+   "uid": "orphan2",
+   "nickname": "孤儿号",
+   "site": "cn",
+   "realm": "cn",
+   "enterprise": false,
+   "status": "ok",
+   "statusNote": "",
+   "expiresAt": "2026-11-30T04:00:00Z",
+   "lastRefreshAt": null,
+   "lastUsedAt": null,
+   "credits": {
+    "remaining": 80,
+    "total": 100,
+    "checkedAt": "2026-11-10T04:00:00Z"
+   },
+   "models": 2,
+   "hostRegistered": true
+  }
+ ],
+ "refreshRejected": [
+  {
+   "accountId": "wb-10001",
+   "uid": "10001",
+   "nickname": "测试用户",
+   "site": "cn",
+   "realm": "cn",
+   "enterprise": false,
+   "status": "ok",
+   "statusNote": "刷新令牌已被上游拒绝，访问令牌还在用；它到期前请重新登录（现在不会因此停用账号）",
+   "expiresAt": "2027-01-09T04:00:00Z",
+   "lastRefreshAt": "2026-11-10T04:00:00Z",
+   "lastUsedAt": null,
+   "credits": {
+    "remaining": 80,
+    "total": 100,
+    "checkedAt": "2026-11-10T04:00:00Z"
+   },
+   "models": 2,
+   "hostRegistered": true
+  }
+ ]
+}

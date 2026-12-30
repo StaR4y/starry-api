@@ -210,13 +210,13 @@ class DefaultSourceTierPlannerSelectorTest {
     @Test
     void aModelTheCatalogDoesNotListLosesTheSuffixWhenItNamesATierOfTheVendorThatServesIt() {
         loaded(snapshot(List.of(vendor("openai", true)), openAiTiers()));
-        // The Codex-only models are served by Codex accounts all the same, and the price repository lists none of them.
-        assertThat(catalog.models()).noneMatch(spec -> spec.id().equalsIgnoreCase("gpt-5.1-codex-max"));
+        // A newer Codex model not yet in the catalog is still served by Codex accounts all the same.
+        assertThat(catalog.models()).noneMatch(spec -> spec.id().equalsIgnoreCase("gpt-9.9-codex-unlisted"));
 
         for (String reference : new String[] {"codex", "codex+", "L2", "2", "auto"}) {
-            TierSelectorParser.Stripped stripped = planner.stripSelector("gpt-5.1-codex-max@" + reference, openAiRoute());
+            TierSelectorParser.Stripped stripped = planner.stripSelector("gpt-9.9-codex-unlisted@" + reference, openAiRoute());
 
-            assertThat(stripped.model()).as(reference).isEqualTo("gpt-5.1-codex-max");
+            assertThat(stripped.model()).as(reference).isEqualTo("gpt-9.9-codex-unlisted");
             assertThat(stripped.selector()).as(reference).isNotNull();
             assertThat(stripped.selector().source()).isEqualTo(Source.SUFFIX);
         }
@@ -229,9 +229,9 @@ class DefaultSourceTierPlannerSelectorTest {
         // Where the catalog has no say, only a tier of the vendor makes an @ a selector: a Vertex-style date or a
         // level the vendor does not have is part of the id.
         for (String reference : new String[] {"nope", "20250514", "L9", "", "a b"}) {
-            TierSelectorParser.Stripped stripped = planner.stripSelector("gpt-5.1-codex-max@" + reference, openAiRoute());
+            TierSelectorParser.Stripped stripped = planner.stripSelector("gpt-9.9-codex-unlisted@" + reference, openAiRoute());
 
-            assertThat(stripped.model()).as(reference).isEqualTo("gpt-5.1-codex-max@" + reference);
+            assertThat(stripped.model()).as(reference).isEqualTo("gpt-9.9-codex-unlisted@" + reference);
             assertThat(stripped.selector()).as(reference).isNull();
         }
     }

@@ -712,6 +712,21 @@ class XpMappingVerifierTest {
     }
 
     @Test
+    void anAccountAPluginServesIsNoRelayEvenThoughItIsACompatibleKey() {
+        ProxyAccountEntity served = account("plugin://workbuddy/relay-1/v1");
+        served.setProvider("WorkBuddy");
+        when(accounts.findByAccountId("relay-1")).thenReturn(Mono.just(served));
+
+        assertThatThrownBy(() -> ask(null)).isInstanceOfSatisfying(ApiException.class,
+            error -> assertThat(error.getMessage()).contains("not an OpenAI-compatible API key"));
+        assertThatThrownBy(() -> verifier.upstreamModels("anthropic", "relay-1").block(WAIT)).isInstanceOfSatisfying(ApiException.class,
+            error -> assertThat(error.getMessage()).contains("not an OpenAI-compatible API key"));
+
+        verify(admin, never()).recordVerification(any(), any(), any());
+        assertThat(relay.requests()).isEmpty();
+    }
+
+    @Test
     void aVendorThatIsNotOneIsRefusedBeforeAnythingIsRead() {
         assertThatThrownBy(() -> verifier.verify("Not A Vendor!", "relay-1", null).block(WAIT)).isInstanceOfSatisfying(ApiException.class,
             error -> assertThat(error.getCode()).isEqualTo("SOURCE_TIER_VENDOR_UNKNOWN"));
