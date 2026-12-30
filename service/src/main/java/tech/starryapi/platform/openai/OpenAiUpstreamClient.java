@@ -84,6 +84,13 @@ public class OpenAiUpstreamClient {
     ) {
         ObjectNode body = copyForUpstream(request);
         body.put("model", model);
+        if (body.has("stop_sequences")) {
+            if (!body.has("stop")) {
+                body.set("stop", body.get("stop_sequences"));
+            }
+            body.remove("stop_sequences");
+        }
+        body.remove("top_k");
         normalizeChatTokenLimit(body, model);
         forceNonStreaming(body);
 

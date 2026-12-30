@@ -1120,6 +1120,258 @@ class ProxyFacadeRoutingTest {
     }
 
     @Test
+    void anthropicMessagesRoutesDeepSeekModelToDeepSeekPoolAndSanitizesAnthropicFields() throws Exception {
+        ApiKeyService apiKeyService = mock(ApiKeyService.class);
+        AccountPoolService accountPoolService = mock(AccountPoolService.class);
+        ModelMappingService modelMappingService = mock(ModelMappingService.class);
+        RateLimiterService rateLimiterService = mock(RateLimiterService.class);
+        KiroUpstreamClient kiroUpstreamClient = mock(KiroUpstreamClient.class);
+        OpenAiUpstreamClient openAiUpstreamClient = mock(OpenAiUpstreamClient.class);
+        AnthropicUpstreamClient anthropicUpstreamClient = mock(AnthropicUpstreamClient.class);
+        StatsService statsService = mock(StatsService.class);
+        DefaultModelCatalogProvider modelCatalog = new DefaultModelCatalogProvider();
+        ProxyAccountEntity account = deepSeekAccount();
+        JsonNode request = objectMapper.readTree("""
+            {
+              "model": "deepseek-v4-flash",
+              "max_tokens": 256,
+              "top_k": 40,
+              "stop_sequences": ["END"],
+              "metadata": {"user_id": "u-1"},
+              "thinking": {"type": "enabled", "budget_tokens": 8000},
+              "messages": [{"role": "user", "content": "hi"}]
+            }
+            """);
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+            MockServerHttpRequest.post("/v1/messages")
+        );
+
+        when(apiKeyService.authenticate(exchange))
+            .thenReturn(Mono.just(new ApiKeyPrincipal("key-ds", "u-1", "ADMIN", "test", null, BigDecimal.ZERO, BigDecimal.TEN, "DeepSeek")));
+        when(rateLimiterService.check("key-ds"))
+            .thenReturn(new RateLimiterService.RateLimitResult(true, 0, 0, 0));
+        when(modelMappingService.apply("deepseek-v4-flash", "key-ds")).thenReturn("deepseek-v4-flash");
+        when(accountPoolService.selectDeepSeekOpenAiAccountForPool(
+            eq("key-ds"),
+            any(AccountPoolRequestContext.class)
+        )).thenReturn(Mono.just(account));
+        when(openAiUpstreamClient.complete(eq(account), any(JsonNode.class), eq("deepseek-v4-flash")))
+            .thenReturn(Mono.just(new PlatformCompletionResult(
+                "I am DeepSeek V4 Flash",
+                new PlatformUsage(42, 18, BigDecimal.ZERO, 0, 0, 0)
+            )));
+        when(accountPoolService.recordSuccess(
+            eq("deepseek-main"),
+            eq(60L),
+            any(AccountPoolRequestContext.class)
+        )).thenReturn(Mono.empty());
+        when(apiKeyService.accountUsage(any(ApiKeyPrincipal.class), anyString(), eq(credits("60")), eq(42L), eq(18L)))
+            .thenReturn(Mono.empty());
+        when(statsService.log(any())).thenReturn(Mono.empty());
+
+        ResponseEntity<?> response = proxyFacade(
+            apiKeyService,
+            accountPoolService,
+            mock(AccountAutoSuspendService.class),
+            modelCatalog,
+            modelMappingService,
+            rateLimiterService,
+            kiroUpstreamClient,
+            openAiUpstreamClient,
+            statsService,
+            mock(AccountSettingsService.class),
+            paymentSettingsService(BigDecimal.ONE),
+            anthropicUpstreamClient
+        ).messages(request, exchange).block();
+
+        assertThat(response).isNotNull();
+        JsonNode body = (JsonNode) response.getBody();
+        assertThat(body.path("model").asString("")).isEqualTo("deepseek-v4-flash");
+        assertThat(body.path("content").get(0).path("text").asString("")).isEqualTo("I am DeepSeek V4 Flash");
+        assertThat(body.path("usage").path("input_tokens").asLong()).isEqualTo(42L);
+        assertThat(body.path("usage").path("output_tokens").asLong()).isEqualTo(18L);
+
+        ArgumentCaptor<JsonNode> sentCaptor = ArgumentCaptor.forClass(JsonNode.class);
+        verify(openAiUpstreamClient).complete(eq(account), sentCaptor.capture(), eq("deepseek-v4-flash"));
+        JsonNode sent = sentCaptor.getValue();
+        assertThat(sent.has("top_k")).isFalse();
+        assertThat(sent.has("metadata")).isFalse();
+        assertThat(sent.has("stop_sequences")).isFalse();
+        assertThat(sent.path("stop").get(0).asString("")).isEqualTo("END");
+        assertThat(sent.path("thinking").path("type").asString("")).isEqualTo("enabled");
+        assertThat(sent.path("thinking").has("budget_tokens")).isFalse();
+
+        verify(accountPoolService, never()).selectAnthropicAccountForPool(anyString(), any());
+        verify(accountPoolService, never()).selectKiroAccountForPool(anyString(), any());
+        verify(kiroUpstreamClient, never()).complete(any(), any(), any());
+        verify(anthropicUpstreamClient, never()).complete(any(), any(), any());
+    }
+
+    @Test
+    void anthropicMessagesRoutesOpenAiModelToOpenAiPoolAndDropsAnthropicThinking() throws Exception {
+        ApiKeyService apiKeyService = mock(ApiKeyService.class);
+        AccountPoolService accountPoolService = mock(AccountPoolService.class);
+        ModelMappingService modelMappingService = mock(ModelMappingService.class);
+        RateLimiterService rateLimiterService = mock(RateLimiterService.class);
+        KiroUpstreamClient kiroUpstreamClient = mock(KiroUpstreamClient.class);
+        OpenAiUpstreamClient openAiUpstreamClient = mock(OpenAiUpstreamClient.class);
+        AnthropicUpstreamClient anthropicUpstreamClient = mock(AnthropicUpstreamClient.class);
+        StatsService statsService = mock(StatsService.class);
+        DefaultModelCatalogProvider modelCatalog = new DefaultModelCatalogProvider();
+        ProxyAccountEntity account = openAiAccount();
+        JsonNode request = objectMapper.readTree("""
+            {
+              "model": "gpt-5.4",
+              "max_tokens": 128,
+              "thinking": {"type": "enabled", "budget_tokens": 4000},
+              "messages": [{"role": "user", "content": "hi"}]
+            }
+            """);
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+            MockServerHttpRequest.post("/v1/messages")
+        );
+
+        when(apiKeyService.authenticate(exchange))
+            .thenReturn(Mono.just(new ApiKeyPrincipal("key-oa", "u-1", "ADMIN", "test", null, BigDecimal.ZERO, BigDecimal.TEN, "OpenAI")));
+        when(rateLimiterService.check("key-oa"))
+            .thenReturn(new RateLimiterService.RateLimitResult(true, 0, 0, 0));
+        when(modelMappingService.apply("gpt-5.4", "key-oa")).thenReturn("gpt-5.4");
+        when(accountPoolService.selectOpenAiAccountForPool(
+            eq("key-oa"),
+            any(AccountPoolRequestContext.class)
+        )).thenReturn(Mono.just(account));
+        when(openAiUpstreamClient.complete(eq(account), any(JsonNode.class), eq("gpt-5.4")))
+            .thenReturn(Mono.just(new PlatformCompletionResult(
+                "I am GPT-5.4",
+                new PlatformUsage(10, 5, BigDecimal.ZERO, 0, 0, 0)
+            )));
+        when(accountPoolService.recordSuccess(
+            eq("openai-main"),
+            eq(15L),
+            any(AccountPoolRequestContext.class)
+        )).thenReturn(Mono.empty());
+        when(apiKeyService.accountUsage(any(ApiKeyPrincipal.class), anyString(), eq(credits("15")), eq(10L), eq(5L)))
+            .thenReturn(Mono.empty());
+        when(statsService.log(any())).thenReturn(Mono.empty());
+
+        proxyFacade(
+            apiKeyService,
+            accountPoolService,
+            mock(AccountAutoSuspendService.class),
+            modelCatalog,
+            modelMappingService,
+            rateLimiterService,
+            kiroUpstreamClient,
+            openAiUpstreamClient,
+            statsService,
+            mock(AccountSettingsService.class),
+            paymentSettingsService(BigDecimal.ONE),
+            anthropicUpstreamClient
+        ).messages(request, exchange).block();
+
+        ArgumentCaptor<JsonNode> sentCaptor = ArgumentCaptor.forClass(JsonNode.class);
+        verify(openAiUpstreamClient).complete(eq(account), sentCaptor.capture(), eq("gpt-5.4"));
+        assertThat(sentCaptor.getValue().has("thinking")).isFalse();
+        verify(accountPoolService, never()).selectAnthropicAccountForPool(anyString(), any());
+        verify(accountPoolService, never()).selectKiroAccountForPool(anyString(), any());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void chatCompletionsStreamIncludesUsageChunkByDefaultAndHonorsExplicitOptOut() throws Exception {
+        ApiKeyService apiKeyService = mock(ApiKeyService.class);
+        AccountPoolService accountPoolService = mock(AccountPoolService.class);
+        ModelMappingService modelMappingService = mock(ModelMappingService.class);
+        RateLimiterService rateLimiterService = mock(RateLimiterService.class);
+        KiroUpstreamClient kiroUpstreamClient = mock(KiroUpstreamClient.class);
+        OpenAiUpstreamClient openAiUpstreamClient = mock(OpenAiUpstreamClient.class);
+        AnthropicUpstreamClient anthropicUpstreamClient = mock(AnthropicUpstreamClient.class);
+        StatsService statsService = mock(StatsService.class);
+        DefaultModelCatalogProvider modelCatalog = new DefaultModelCatalogProvider();
+        ProxyAccountEntity account = deepSeekAccount();
+
+        when(apiKeyService.authenticate(any()))
+            .thenReturn(Mono.just(new ApiKeyPrincipal("key-ds", "u-1", "ADMIN", "test", null, BigDecimal.ZERO, BigDecimal.TEN, "DeepSeek")));
+        when(rateLimiterService.check("key-ds"))
+            .thenReturn(new RateLimiterService.RateLimitResult(true, 0, 0, 0));
+        when(modelMappingService.apply("deepseek-v4-flash", "key-ds")).thenReturn("deepseek-v4-flash");
+        when(accountPoolService.selectDeepSeekOpenAiAccountForPool(
+            eq("key-ds"),
+            any(AccountPoolRequestContext.class)
+        )).thenReturn(Mono.just(account));
+        when(openAiUpstreamClient.complete(eq(account), any(JsonNode.class), eq("deepseek-v4-flash")))
+            .thenReturn(Mono.just(new PlatformCompletionResult(
+                "Hello from DeepSeek",
+                new PlatformUsage(120, 35, BigDecimal.ZERO, 80, 0, 10)
+            )));
+        when(accountPoolService.recordSuccess(
+            eq("deepseek-main"),
+            eq(155L),
+            any(AccountPoolRequestContext.class)
+        )).thenReturn(Mono.empty());
+        when(apiKeyService.accountUsage(any(ApiKeyPrincipal.class), anyString(), eq(credits("155")), eq(120L), eq(35L)))
+            .thenReturn(Mono.empty());
+        when(statsService.log(any())).thenReturn(Mono.empty());
+
+        ProxyFacade facade = proxyFacade(
+            apiKeyService,
+            accountPoolService,
+            mock(AccountAutoSuspendService.class),
+            modelCatalog,
+            modelMappingService,
+            rateLimiterService,
+            kiroUpstreamClient,
+            openAiUpstreamClient,
+            statsService,
+            mock(AccountSettingsService.class),
+            paymentSettingsService(BigDecimal.ONE),
+            anthropicUpstreamClient
+        );
+
+        JsonNode defaultStreamReq = objectMapper.readTree("""
+            {
+              "model": "deepseek-v4-flash",
+              "stream": true,
+              "messages": [{"role": "user", "content": "hi"}]
+            }
+            """);
+        ResponseEntity<?> defaultResp = facade.chat(
+            defaultStreamReq, MockServerWebExchange.from(MockServerHttpRequest.post("/v1/chat/completions"))
+        ).block();
+        List<String> defaultEvents = ((reactor.core.publisher.Flux<org.springframework.http.codec.ServerSentEvent<String>>) defaultResp.getBody())
+            .map(org.springframework.http.codec.ServerSentEvent::data)
+            .collectList()
+            .block();
+        assertThat(defaultEvents).hasSize(4);
+        JsonNode usageChunk = readJson(defaultEvents.get(2));
+        assertThat(usageChunk.path("choices")).isEmpty();
+        assertThat(usageChunk.path("usage").path("prompt_tokens").asLong()).isEqualTo(120L);
+        assertThat(usageChunk.path("usage").path("completion_tokens").asLong()).isEqualTo(35L);
+        assertThat(usageChunk.path("usage").path("total_tokens").asLong()).isEqualTo(155L);
+        assertThat(usageChunk.path("usage").path("prompt_tokens_details").path("cached_tokens").asLong()).isEqualTo(80L);
+        assertThat(usageChunk.path("usage").path("completion_tokens_details").path("reasoning_tokens").asLong()).isEqualTo(10L);
+        assertThat(defaultEvents.get(3)).isEqualTo("[DONE]");
+
+        JsonNode optOutStreamReq = objectMapper.readTree("""
+            {
+              "model": "deepseek-v4-flash",
+              "stream": true,
+              "stream_options": {"include_usage": false},
+              "messages": [{"role": "user", "content": "hi"}]
+            }
+            """);
+        ResponseEntity<?> optOutResp = facade.chat(
+            optOutStreamReq, MockServerWebExchange.from(MockServerHttpRequest.post("/v1/chat/completions"))
+        ).block();
+        List<String> optOutEvents = ((reactor.core.publisher.Flux<org.springframework.http.codec.ServerSentEvent<String>>) optOutResp.getBody())
+            .map(org.springframework.http.codec.ServerSentEvent::data)
+            .collectList()
+            .block();
+        assertThat(optOutEvents).hasSize(3);
+        assertThat(optOutEvents.get(2)).isEqualTo("[DONE]");
+    }
+
+    @Test
     void userApiRequestsConsumeAccountBalanceAfterSuccessfulUsage() throws Exception {
         ApiKeyService apiKeyService = mock(ApiKeyService.class);
         AccountPoolService accountPoolService = mock(AccountPoolService.class);

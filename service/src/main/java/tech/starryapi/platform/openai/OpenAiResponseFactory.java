@@ -129,22 +129,38 @@ public class OpenAiResponseFactory {
     }
 
     public Flux<ServerSentEvent<String>> chatStreamEvents(String model, PlatformCompletionResult result) {
-        Flux<ServerSentEvent<String>> completionEvents = !result.toolUses().isEmpty()
-            ? chatToolStreamEvents(model, result)
-            : Flux.just(
-            ServerSentEvent.builder(chatStreamChunkBody(model, result.content()).toString()).build(),
-            ServerSentEvent.builder(chatStreamStopBody(model, chatFinishReason(result, "stop")).toString()).build(),
-            ServerSentEvent.builder("[DONE]").build()
-        );
-        if (result.reasoningContent().isBlank()) {
-            return completionEvents;
-        }
-        return Flux.concat(
-            Flux.just(ServerSentEvent.builder(
+        return chatStreamEvents(model, result, false);
+    }
+
+    public Flux<ServerSentEvent<String>> chatStreamEvents(
+        String model,
+        PlatformCompletionResult result,
+        boolean includeUsage
+    ) {
+        List<ServerSentEvent<String>> events = new ArrayList<>();
+        if (!result.reasoningContent().isBlank()) {
+            events.add(ServerSentEvent.builder(
                 chatReasoningStreamChunkBody(model, result.reasoningContent()).toString()
-            ).build()),
-            completionEvents
-        );
+            ).build());
+        }
+        if (!result.toolUses().isEmpty()) {
+            String content = result.content();
+            if (!content.isBlank()) {
+                events.add(ServerSentEvent.builder(chatStreamChunkBody(model, content).toString()).build());
+            }
+            for (int i = 0; i < result.toolUses().size(); i++) {
+                events.add(ServerSentEvent.builder(chatToolCallChunkBody(model, i, result.toolUses().get(i)).toString()).build());
+            }
+            events.add(ServerSentEvent.builder(chatStreamStopBody(model, chatFinishReason(result, "tool_calls")).toString()).build());
+        } else {
+            events.add(ServerSentEvent.builder(chatStreamChunkBody(model, result.content()).toString()).build());
+            events.add(ServerSentEvent.builder(chatStreamStopBody(model, chatFinishReason(result, "stop")).toString()).build());
+        }
+        if (includeUsage) {
+            events.add(ServerSentEvent.builder(chatStreamUsageBody(model, result.usage()).toString()).build());
+        }
+        events.add(ServerSentEvent.builder("[DONE]").build());
+        return Flux.fromIterable(events);
     }
 
     public Flux<ServerSentEvent<String>> responsesStreamEvents(
@@ -533,18 +549,15 @@ public class OpenAiResponseFactory {
         return root;
     }
 
-    private Flux<ServerSentEvent<String>> chatToolStreamEvents(String model, PlatformCompletionResult result) {
-        List<ServerSentEvent<String>> events = new ArrayList<>();
-        String content = result.content();
-        if (!content.isBlank()) {
-            events.add(ServerSentEvent.builder(chatStreamChunkBody(model, content).toString()).build());
-        }
-        for (int i = 0; i < result.toolUses().size(); i++) {
-            events.add(ServerSentEvent.builder(chatToolCallChunkBody(model, i, result.toolUses().get(i)).toString()).build());
-        }
-        events.add(ServerSentEvent.builder(chatStreamStopBody(model, chatFinishReason(result, "tool_calls")).toString()).build());
-        events.add(ServerSentEvent.builder("[DONE]").build());
-        return Flux.fromIterable(events);
+    private ObjectNode chatStreamUsageBody(String model, PlatformUsage usage) {
+        ObjectNode root = objectMapper.createObjectNode();
+        root.put("id", "chatcmpl-" + UUID.randomUUID());
+        root.put("object", "chat.completion.chunk");
+        root.put("created", Instant.now().getEpochSecond());
+        root.put("model", model);
+        root.putArray("choices");
+        appendUsage(root, usage == null ? PlatformUsage.zero() : usage, "prompt_tokens", "completion_tokens");
+        return root;
     }
 
     private ObjectNode chatToolCallChunkBody(String model, int index, PlatformToolUse toolUse) {

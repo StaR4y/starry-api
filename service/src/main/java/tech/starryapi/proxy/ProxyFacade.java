@@ -1105,9 +1105,12 @@ public class ProxyFacade {
         boolean preferDeepSeekAccounts = routeFacts.preferDeepSeekAccounts();
         boolean preferCodexAccounts = routeFacts.preferCodexAccounts();
         boolean fastMode = requestedFastMode && route == UpstreamRoute.OPENAI && !preferDeepSeekAccounts;
+        JsonNode preparedRequest = responseMode == ResponseMode.ANTHROPIC_MESSAGES && route == UpstreamRoute.OPENAI
+            ? openAiChatFromAnthropicMessages(request, preferDeepSeekAccounts)
+            : request;
         JsonNode upstreamRequest = boundedBillingRequest(preferDeepSeekAccounts
-            ? deepSeekRequest(request)
-            : fastMode ? openAiFastRequest(request) : request, false);
+            ? deepSeekRequest(preparedRequest)
+            : fastMode ? openAiFastRequest(preparedRequest) : preparedRequest, false);
         AccountPoolRequestContext poolContext = poolContext(
             requestId,
             requestedModel,
@@ -3557,15 +3560,12 @@ public class ProxyFacade {
     }
 
     private UpstreamRoute routeFor(String model, ResponseMode responseMode) {
-        // Whichever endpoint the request came in by (the Messages endpoint sends every other model to the Anthropic route).
+        // Plugin models always travel through the OpenAI transport to their own plugin accounts.
         if (pluginVendorOf(model).isPresent()) {
             return UpstreamRoute.OPENAI;
         }
         String normalized = routeModel(model);
         if (normalized.startsWith("anthropic/") || normalized.startsWith("anthropic-compatible/")) {
-            return UpstreamRoute.ANTHROPIC;
-        }
-        if (responseMode == ResponseMode.ANTHROPIC_MESSAGES) {
             return UpstreamRoute.ANTHROPIC;
         }
         if (normalized.startsWith("openai/")
@@ -3576,6 +3576,9 @@ public class ProxyFacade {
             || normalized.matches("o\\d.*")
             || isOpenAiCompatibleModel(normalized)) {
             return UpstreamRoute.OPENAI;
+        }
+        if (responseMode == ResponseMode.ANTHROPIC_MESSAGES) {
+            return UpstreamRoute.ANTHROPIC;
         }
         return UpstreamRoute.KIRO;
     }
@@ -3688,6 +3691,32 @@ public class ProxyFacade {
             return copy;
         }
         return request;
+    }
+
+    private JsonNode openAiChatFromAnthropicMessages(JsonNode request, boolean deepSeekRoute) {
+        if (!(request instanceof ObjectNode object)) {
+            return request;
+        }
+        ObjectNode copy = JsonNodes.shallowCopy(object);
+        if (copy.has("stop_sequences")) {
+            if (!copy.has("stop")) {
+                copy.set("stop", copy.get("stop_sequences"));
+            }
+            copy.remove("stop_sequences");
+        }
+        copy.remove(List.of("top_k", "metadata"));
+        if (copy.has("thinking")) {
+            JsonNode thinking = copy.get("thinking");
+            if (deepSeekRoute && thinking != null && thinking.isObject()) {
+                String type = thinking.path("type").asString("").trim().toLowerCase(Locale.ROOT);
+                ObjectNode normalizedThinking = copy.objectNode();
+                normalizedThinking.put("type", "disabled".equals(type) ? "disabled" : "enabled");
+                copy.set("thinking", normalizedThinking);
+            } else {
+                copy.remove("thinking");
+            }
+        }
+        return copy;
     }
 
     private JsonNode deepSeekRequest(JsonNode request) {
@@ -4355,7 +4384,15 @@ public class ProxyFacade {
         }
         return ResponseEntity.ok()
             .contentType(MediaType.TEXT_EVENT_STREAM)
-            .body(openAiResponseFactory.chatStreamEvents(mappedModel, result));
+            .body(openAiResponseFactory.chatStreamEvents(mappedModel, result, shouldIncludeChatStreamUsage(request)));
+    }
+
+    private static boolean shouldIncludeChatStreamUsage(JsonNode request) {
+        if (request == null || !request.isObject()) {
+            return true;
+        }
+        JsonNode includeUsage = request.path("stream_options").path("include_usage");
+        return includeUsage.isMissingNode() || includeUsage.isNull() || includeUsage.asBoolean(true);
     }
 
     private void validateChatRequest(JsonNode request) {
@@ -4480,7 +4517,9 @@ public class ProxyFacade {
             return false;
         }
         String format = spec.requestFormat();
-        if (format != null && !format.isBlank() && !"OPENAI_CHAT_COMPLETIONS".equalsIgnoreCase(format)) {
+        if (format != null && !format.isBlank()
+            && !"OPENAI_CHAT_COMPLETIONS".equalsIgnoreCase(format)
+            && !"OPENAI_RESPONSES".equalsIgnoreCase(format)) {
             return false;
         }
         return AccountPlatforms.isCustomOpenAiCompatibleProvider(

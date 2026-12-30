@@ -180,6 +180,35 @@ class OpenAiResponseFactoryTest {
     }
 
     @Test
+    void chatStreamWithIncludeUsageEmitsUsageChunkBeforeDone() throws Exception {
+        PlatformCompletionResult result = new PlatformCompletionResult(
+            "Hello",
+            "reasoning",
+            List.of(),
+            new PlatformUsage(110, 20, java.math.BigDecimal.ZERO, 100, 0, 10)
+        );
+
+        List<String> events = factory.chatStreamEvents("deepseek-v4-flash", result, true)
+            .map(ServerSentEvent::data)
+            .collectList()
+            .block();
+
+        assertThat(events).hasSize(5);
+        JsonNode stopChunk = objectMapper.readTree(events.get(2));
+        assertThat(stopChunk.path("choices").get(0).path("finish_reason").asString("")).isEqualTo("stop");
+        JsonNode usageChunk = objectMapper.readTree(events.get(3));
+        assertThat(usageChunk.path("object").asString("")).isEqualTo("chat.completion.chunk");
+        assertThat(usageChunk.path("model").asString("")).isEqualTo("deepseek-v4-flash");
+        assertThat(usageChunk.path("choices")).isEmpty();
+        assertThat(usageChunk.path("usage").path("prompt_tokens").asLong()).isEqualTo(110L);
+        assertThat(usageChunk.path("usage").path("completion_tokens").asLong()).isEqualTo(20L);
+        assertThat(usageChunk.path("usage").path("total_tokens").asLong()).isEqualTo(130L);
+        assertThat(usageChunk.path("usage").path("prompt_tokens_details").path("cached_tokens").asLong()).isEqualTo(100L);
+        assertThat(usageChunk.path("usage").path("completion_tokens_details").path("reasoning_tokens").asLong()).isEqualTo(10L);
+        assertThat(events.get(4)).isEqualTo("[DONE]");
+    }
+
+    @Test
     void responsesApiStreamReturnsResponsesEvents() {
         PlatformCompletionResult result = new PlatformCompletionResult(
             "OK",

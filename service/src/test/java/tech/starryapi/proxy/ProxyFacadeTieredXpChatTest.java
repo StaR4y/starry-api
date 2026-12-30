@@ -1733,12 +1733,12 @@ class ProxyFacadeTieredXpChatTest {
     void aGptMessagesRequestOfAVendorWithoutTiersNeverMeetsTheRelayOfAnotherVendor() {
         configure(relayBesideOpenAi(false));
         add(relay, kiro("kiro-1"));
-        when(accountPool.selectAnthropicAccountForPool(anyString(), any(AccountPoolRequestContext.class)))
-            .thenReturn(Mono.just(account("anthropic-1", "Anthropic", "api-key", null)));
+        when(accountPool.selectOpenAiApiKeyAccountForPool(anyString(), any(AccountPoolRequestContext.class)))
+            .thenReturn(Mono.just(account("openai-1", "OpenAI", "api-key", null)));
 
         ResponseEntity<?> response = messages(gptMessagesBody());
 
-        assertServedAsBeforeTiers(response, "anthropic-1");
+        assertServedAsBeforeTiers(response, "openai-1");
     }
 
     @Test
@@ -1754,12 +1754,11 @@ class ProxyFacadeTieredXpChatTest {
     @Test
     void aGptMessagesRequestOfAVendorWhoseTiersHaveNoRelayNeverMeetsTheRelayOfAnotherVendor() {
         configure(relayBesideOpenAi(true));
-        // The Messages endpoint is on the Anthropic route, which Kiro accounts serve too: the lowest tier takes them.
-        add(relay, kiro("kiro-1"));
+        add(relay, kiro("kiro-1"), account("openai-1", "OpenAI", "api-key", null));
 
         ResponseEntity<?> response = messages(gptMessagesBody());
 
-        assertServedByANativeTier(response, "kiro-1", "openai:official", "official");
+        assertServedByANativeTier(response, "openai-1", "openai:official", "official");
     }
 
     // The entries that are never read for relays, the Responses entry of Codex and the Gemini one, stay what they were whatever
