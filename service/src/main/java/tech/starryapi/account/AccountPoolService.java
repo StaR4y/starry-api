@@ -42,6 +42,7 @@ import tech.starryapi.account.allocation.AccountCandidateRanker;
 import tech.starryapi.common.ApiException;
 import tech.starryapi.common.Hashing;
 import tech.starryapi.config.ProxyProperties;
+import tech.starryapi.platform.catalog.PlatformModelCatalogSupport;
 import tech.starryapi.plugin.PluginUpstreamHub;
 import tech.starryapi.sourcetier.SourceTierRegistry;
 
@@ -722,12 +723,63 @@ public class AccountPoolService {
         } catch (RuntimeException unknown) {
             return Mono.error(unknown);
         }
+        String catalogVendor = context == null ? null : context.catalogVendor();
+        Predicate<ProxyAccountEntity> base = PoolCell.OPENAI_COMPATIBLE.predicate(excluded);
+        if (catalogVendor == null
+            || catalogVendor.isBlank()
+            || !AccountPlatforms.isCustomOpenAiCompatibleProvider(catalogVendor, AccountPlatforms.OPENAI_API_KEY_AUTH)) {
+            return selectAccount(
+                sessionHint,
+                base,
+                "No available OpenAI-compatible upstream account",
+                context
+            );
+        }
+        Predicate<ProxyAccountEntity> vendorScoped = base.and(account -> matchesCompatibleVendor(account, catalogVendor));
         return selectAccount(
             sessionHint,
-            PoolCell.OPENAI_COMPATIBLE.predicate(excluded),
+            vendorScoped,
             "No available OpenAI-compatible upstream account",
             context
+        ).onErrorResume(
+            error -> error instanceof ApiException api
+                && "NO_AVAILABLE_ACCOUNT".equals(api.getCode())
+                && !hasDedicatedCompatibleVendorAccount(catalogVendor),
+            error -> selectAccount(
+                sessionHint,
+                base,
+                "No available OpenAI-compatible upstream account",
+                context,
+                null,
+                false
+            )
         );
+    }
+
+    private boolean hasDedicatedCompatibleVendorAccount(String catalogVendor) {
+        return !cachedAccountsSnapshot(
+            PoolCell.OPENAI_COMPATIBLE.predicate()
+                .and(account -> AccountPlatforms.isCustomOpenAiCompatibleAccount(account)
+                    && PlatformModelCatalogSupport.sameCatalogProvider(account.getProvider(), catalogVendor))
+        ).isEmpty();
+    }
+
+    /**
+     * Keeps custom OpenAI-compatible catalog vendors isolated from each other: a request for a model registered
+     * under custom vendor {@code V} (e.g. {@code GLM}) may be served by accounts of vendor {@code V} or by generic
+     * non-custom OpenAI-compatible accounts, but never by an account belonging to a different custom vendor {@code W}.
+     */
+    public static boolean matchesCompatibleVendor(ProxyAccountEntity account, String catalogVendor) {
+        if (catalogVendor == null || catalogVendor.isBlank()) {
+            return true;
+        }
+        if (!AccountPlatforms.isCustomOpenAiCompatibleProvider(catalogVendor, AccountPlatforms.OPENAI_API_KEY_AUTH)) {
+            return true;
+        }
+        if (!AccountPlatforms.isCustomOpenAiCompatibleAccount(account)) {
+            return true;
+        }
+        return PlatformModelCatalogSupport.sameCatalogProvider(account.getProvider(), catalogVendor);
     }
 
     /**

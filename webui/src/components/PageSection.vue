@@ -110,6 +110,10 @@
 
       .page-section__summary {
         margin-bottom: 18px;
+
+        :deep(.metrics-panel.is-classic) {
+          margin-bottom: 0;
+        }
       }
 
       .page-section__toolbar {

@@ -10,6 +10,7 @@
   import { Refresh, Check, Setting, Connection, CreditCard } from '@element-plus/icons-vue';
   import PageSection from '@/components/PageSection.vue';
   import MetricsPanel, { type MetricPanelItem } from '@/components/MetricsPanel.vue';
+  import PaymentBrandIcon from '@/components/PaymentBrandIcon.vue';
   import { adminPaymentApi } from '@/api';
   import type {
     InviteRebateRecord,
@@ -371,16 +372,7 @@
                   @click="togglePaymentType('alipay')"
                 >
                   <div class="payment-method-card__icon-brand">
-                    <svg
-                      viewBox="0 0 1024 1024"
-                      class="alipay-svg"
-                      fill="currentColor"
-                      style="width: 22px; height: 22px"
-                    >
-                      <path
-                        d="M787 555c-7-59-40-118-98-174h148v-68H647c30-56 59-119 83-186l-68-21c-25 70-55 131-87 187-48-70-92-146-121-222l-65 20c31 78 78 158 129 230H302c-40 56-92 112-153 163l43 54c60-47 109-98 149-150h264c-36 58-80 116-130 168-51-38-96-86-133-140l-50 47c43 60 96 112 156 153-97 77-225 136-391 172l20 68c191-43 334-112 438-202 54 45 116 83 185 111l31-62c-64-26-121-62-172-103 46-47 84-98 116-150h141c5 7 10 15 14 24 15 30 22 62 22 95-1 102-54 162-158 179l20 67c139-24 206-104 205-244 0-38-8-75-22-110z"
-                      />
-                    </svg>
+                    <PaymentBrandIcon type="alipay" :size="24" />
                   </div>
                   <div class="payment-method-card__info">
                     <span class="payment-method-card__title">{{ t('支付宝 (Alipay)') }}</span>
@@ -400,19 +392,7 @@
                   @click="togglePaymentType('wxpay')"
                 >
                   <div class="payment-method-card__icon-brand">
-                    <svg
-                      viewBox="0 0 1024 1024"
-                      class="wxpay-svg"
-                      fill="currentColor"
-                      style="width: 22px; height: 22px"
-                    >
-                      <path
-                        d="M647.4 340.6c11.9 0 23.7.9 35.3 2.6-32.9-77-109-131-198.8-131-131.7 0-238.4 92.5-238.4 206.7 0 63 64.9 123.6 161.7 165.7l-41.2 81.3 92.8-48.4c20.3 5.4 41.5 8.2 63.3 8.2 11.9 0 23.7-.9 35.3-2.6-9.6-34.9-14.8-71.8-14.8-110 0-95.2 62.9-172.5 140.2-172.5zm-149 71.9c-14.2 0-25.7-10.4-25.7-23.2s11.5-23.2 25.7-23.2c14.2 0 25.7 10.4 25.7 23.2s-11.5 23.2-25.7 23.2zm-128.4 0c-14.2 0-25.7-10.4-25.7-23.2s11.5-23.2 25.7-23.2c14.2 0 25.7 10.4 25.7 23.2s-11.5 23.2-25.7 23.2z"
-                      />
-                      <path
-                        d="M856.2 590.2c0-95.2-90.3-172.3-201.7-172.3-111.4 0-201.7 77.2-201.7 172.3s90.3 172.3 201.7 172.3c18.5 0 36.4-2.1 53.7-6.2l78.8 41.2-34.9-69.3c63.7-35.3 104.1-87 104.1-138zM600.8 567c-11.9 0-21.6-8.7-21.6-19.4s9.7-19.4 21.6-19.4 21.6 8.7 21.6 19.4-9.7 19.4-21.6 19.4zm108 0c-11.9 0-21.6-8.7-21.6-19.4s9.7-19.4 21.6-19.4c11.9 0 21.6 8.7 21.6 19.4s-9.7 19.4-21.6 19.4z"
-                      />
-                    </svg>
+                    <PaymentBrandIcon type="wxpay" :size="24" />
                   </div>
                   <div class="payment-method-card__info">
                     <span class="payment-method-card__title">{{ t('微信支付 (WeChat Pay)') }}</span>

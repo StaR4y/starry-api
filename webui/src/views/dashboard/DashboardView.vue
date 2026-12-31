@@ -42,8 +42,9 @@
   const usageSummary = ref<UsageSummary | null>(null);
 
   const chartWidth = 760;
-  const chartHeight = 320;
-  const chartPadding = { top: 28, right: 28, bottom: 46, left: 50 };
+  const chartHeight = 280;
+  const chartPadding = { top: 24, right: 24, bottom: 38, left: 52 };
+  const memoryChartLeftPadding = 74;
   const chartColors = ['#2563eb', '#10b981', '#f59e0b', '#ef5b6b', '#06b6d4'];
 
   interface ParsedLog {
@@ -231,9 +232,10 @@
     return `${pad(d.getHours())}:00`;
   }
 
-  function xFor(index: number, count: number) {
-    const plotWidth = chartWidth - chartPadding.left - chartPadding.right;
-    return chartPadding.left + (count <= 1 ? 0 : (plotWidth * index) / (count - 1));
+  function xFor(index: number, count: number, padLeft = chartPadding.left) {
+    const plotWidth = chartWidth - padLeft - chartPadding.right;
+    if (count <= 1) return padLeft + plotWidth / 2;
+    return padLeft + (plotWidth * index) / (count - 1);
   }
 
   function yFor(value: number, maxValue: number) {
@@ -241,10 +243,44 @@
     return chartPadding.top + (1 - value / maxValue) * plotHeight;
   }
 
-  function buildPoints(values: number[], maxValue: number) {
+  function hotspotRect(index: number, count: number, padLeft = chartPadding.left) {
+    const plotRight = chartWidth - chartPadding.right;
+    if (count <= 1) {
+      return { x: padLeft, width: Math.max(1, plotRight - padLeft) };
+    }
+    const step = (plotRight - padLeft) / (count - 1);
+    const center = xFor(index, count, padLeft);
+    const left = Math.max(padLeft, center - step / 2);
+    const right = Math.min(plotRight, center + step / 2);
+    return { x: left, width: Math.max(1, right - left) };
+  }
+
+  function visibleBucketIndices(count: number, maxTicks = 6): Set<number> {
+    const indices = new Set<number>();
+    if (count <= 0) return indices;
+    indices.add(0);
+    if (count === 1) return indices;
+    const last = count - 1;
+    indices.add(last);
+    const interiorSlots = Math.max(0, maxTicks - 2);
+    if (interiorSlots === 0 || count <= 2) return indices;
+    const step = last / (interiorSlots + 1);
+    const minGap = Math.max(1, Math.ceil(step * 0.6));
+    let previous = 0;
+    for (let slot = 1; slot <= interiorSlots; slot += 1) {
+      const candidate = Math.round(step * slot);
+      if (candidate - previous >= minGap && last - candidate >= minGap) {
+        indices.add(candidate);
+        previous = candidate;
+      }
+    }
+    return indices;
+  }
+
+  function buildPoints(values: number[], maxValue: number, padLeft = chartPadding.left) {
     if (values.length === 0) return '';
     const coords = values.map((val, idx) => ({
-      x: xFor(idx, values.length),
+      x: xFor(idx, values.length, padLeft),
       y: yFor(val, maxValue),
     }));
 
@@ -261,11 +297,11 @@
     return d;
   }
 
-  function buildAreaPoints(values: number[], maxValue: number) {
-    const pathD = buildPoints(values, maxValue);
+  function buildAreaPoints(values: number[], maxValue: number, padLeft = chartPadding.left) {
+    const pathD = buildPoints(values, maxValue, padLeft);
     if (!pathD) return '';
-    const startX = xFor(0, values.length).toFixed(2);
-    const endX = xFor(values.length - 1, values.length).toFixed(2);
+    const startX = xFor(0, values.length, padLeft).toFixed(2);
+    const endX = xFor(values.length - 1, values.length, padLeft).toFixed(2);
     const baseline = yFor(0, maxValue).toFixed(2);
     return `${pathD} L ${endX} ${baseline} L ${startX} ${baseline} Z`;
   }
@@ -483,6 +519,7 @@
   function buildPerformanceChart(
     defs: PerformanceSeriesDef[],
     fixedMax?: number,
+    padLeft = chartPadding.left,
   ): PerformanceChartData {
     const samples = performanceSamples.value;
     const buckets = samples.map((metric) => ({
@@ -510,8 +547,8 @@
           name: def.name,
           color: def.color,
           values,
-          points: values.length ? buildPoints(values, maxValue) : '',
-          areaPoints: values.length ? buildAreaPoints(values, maxValue) : '',
+          points: values.length ? buildPoints(values, maxValue, padLeft) : '',
+          areaPoints: values.length ? buildAreaPoints(values, maxValue, padLeft) : '',
           latestValue: latest === undefined || Number.isNaN(latest) ? null : latest,
         };
       }),
@@ -569,36 +606,48 @@
     ),
   );
   const memoryChart = computed(() =>
-    buildPerformanceChart([
-      {
-        get name() {
-          return t('JVM 堆内存');
+    buildPerformanceChart(
+      [
+        {
+          get name() {
+            return t('JVM 堆内存');
+          },
+          color: '#06b6d4',
+          value: (metric) => metric.heapUsedBytes,
         },
-        color: '#06b6d4',
-        value: (metric) => metric.heapUsedBytes,
-      },
-      {
-        get name() {
-          return t('JVM 非堆内存');
+        {
+          get name() {
+            return t('JVM 非堆内存');
+          },
+          color: '#b387ff',
+          value: (metric) => metric.nonHeapUsedBytes,
         },
-        color: '#b387ff',
-        value: (metric) => metric.nonHeapUsedBytes,
-      },
-      {
-        get name() {
-          return t('物理已用内存');
+        {
+          get name() {
+            return t('物理已用内存');
+          },
+          color: '#ef5b6b',
+          value: (metric) =>
+            metric.systemMemoryTotalBytes && metric.systemMemoryFreeBytes
+              ? metric.systemMemoryTotalBytes - metric.systemMemoryFreeBytes
+              : 0,
         },
-        color: '#ef5b6b',
-        value: (metric) =>
-          metric.systemMemoryTotalBytes && metric.systemMemoryFreeBytes
-            ? metric.systemMemoryTotalBytes - metric.systemMemoryFreeBytes
-            : 0,
-      },
-    ]),
+      ],
+      undefined,
+      memoryChartLeftPadding,
+    ),
   );
 
-  function shouldShowPerformanceBucketLabel(chart: PerformanceChartData, index: number) {
-    return index === 0 || index === chart.buckets.length - 1 || index % 20 === 0;
+  const resourceVisibleTicks = computed(() => visibleBucketIndices(resourceChart.value.buckets.length, 6));
+  const memoryVisibleTicks = computed(() => visibleBucketIndices(memoryChart.value.buckets.length, 6));
+  const usageVisibleTicks = computed(() => visibleBucketIndices(chartData.value.buckets.length, 6));
+
+  function shouldShowResourceBucketLabel(index: number) {
+    return resourceVisibleTicks.value.has(index);
+  }
+
+  function shouldShowMemoryBucketLabel(index: number) {
+    return memoryVisibleTicks.value.has(index);
   }
 
   const hoveredUsageIndex = ref<number | null>(null);
@@ -710,7 +759,7 @@
   );
 
   function shouldShowBucketLabel(index: number) {
-    return index === 0 || index === chartData.value.buckets.length - 1 || index % 2 === 0;
+    return usageVisibleTicks.value.has(index);
   }
 
   async function loadAll() {
@@ -845,16 +894,9 @@
                 <rect
                   v-for="(bucket, idx) in resourceChart.buckets"
                   :key="bucket.timestamp"
-                  :x="
-                    xFor(idx, resourceChart.buckets.length) -
-                      (xFor(1, resourceChart.buckets.length) -
-                        xFor(0, resourceChart.buckets.length)) /
-                      2
-                  "
+                  :x="hotspotRect(idx, resourceChart.buckets.length).x"
                   y="0"
-                  :width="
-                    xFor(1, resourceChart.buckets.length) - xFor(0, resourceChart.buckets.length)
-                  "
+                  :width="hotspotRect(idx, resourceChart.buckets.length).width"
                   :height="chartHeight"
                   fill="transparent"
                   style="cursor: crosshair"
@@ -866,9 +908,9 @@
               <g class="chart-x-axis">
                 <template v-for="(bucket, index) in resourceChart.buckets" :key="bucket.timestamp">
                   <text
-                    v-if="shouldShowPerformanceBucketLabel(resourceChart, index)"
+                    v-if="shouldShowResourceBucketLabel(index)"
                     :x="xFor(index, resourceChart.buckets.length)"
-                    :y="chartHeight - 14"
+                    :y="chartHeight - 12"
                     text-anchor="middle"
                   >
                     {{ bucket.label }}
@@ -951,12 +993,12 @@
               <g class="chart-grid">
                 <g v-for="grid in memoryChart.yLabels" :key="grid.value">
                   <line
-                    :x1="chartPadding.left"
+                    :x1="memoryChartLeftPadding"
                     :x2="chartWidth - chartPadding.right"
                     :y1="grid.y"
                     :y2="grid.y"
                   />
-                  <text :x="chartPadding.left - 12" :y="grid.y + 4" text-anchor="end">
+                  <text :x="memoryChartLeftPadding - 10" :y="grid.y + 4" text-anchor="end">
                     {{ bytesText(grid.value) }}
                   </text>
                 </g>
@@ -975,8 +1017,8 @@
               <!-- Hover Guide Line -->
               <line
                 v-if="hoveredMemoryIndex !== null"
-                :x1="xFor(hoveredMemoryIndex, memoryChart.buckets.length)"
-                :x2="xFor(hoveredMemoryIndex, memoryChart.buckets.length)"
+                :x1="xFor(hoveredMemoryIndex, memoryChart.buckets.length, memoryChartLeftPadding)"
+                :x2="xFor(hoveredMemoryIndex, memoryChart.buckets.length, memoryChartLeftPadding)"
                 :y1="chartPadding.top"
                 :y2="chartHeight - chartPadding.bottom"
                 stroke="rgba(31, 42, 68, 0.15)"
@@ -989,7 +1031,7 @@
                 <circle
                   v-for="series in memoryChart.series"
                   :key="`active-mem-${series.name}`"
-                  :cx="xFor(hoveredMemoryIndex, series.values.length)"
+                  :cx="xFor(hoveredMemoryIndex, series.values.length, memoryChartLeftPadding)"
                   :cy="yFor(series.values[hoveredMemoryIndex], memoryChart.maxValue)"
                   :fill="series.color"
                   r="6"
@@ -1004,12 +1046,9 @@
                 <rect
                   v-for="(bucket, idx) in memoryChart.buckets"
                   :key="bucket.timestamp"
-                  :x="
-                    xFor(idx, memoryChart.buckets.length) -
-                      (xFor(1, memoryChart.buckets.length) - xFor(0, memoryChart.buckets.length)) / 2
-                  "
+                  :x="hotspotRect(idx, memoryChart.buckets.length, memoryChartLeftPadding).x"
                   y="0"
-                  :width="xFor(1, memoryChart.buckets.length) - xFor(0, memoryChart.buckets.length)"
+                  :width="hotspotRect(idx, memoryChart.buckets.length, memoryChartLeftPadding).width"
                   :height="chartHeight"
                   fill="transparent"
                   style="cursor: crosshair"
@@ -1021,9 +1060,9 @@
               <g class="chart-x-axis">
                 <template v-for="(bucket, index) in memoryChart.buckets" :key="bucket.timestamp">
                   <text
-                    v-if="shouldShowPerformanceBucketLabel(memoryChart, index)"
-                    :x="xFor(index, memoryChart.buckets.length)"
-                    :y="chartHeight - 14"
+                    v-if="shouldShowMemoryBucketLabel(index)"
+                    :x="xFor(index, memoryChart.buckets.length, memoryChartLeftPadding)"
+                    :y="chartHeight - 12"
                     text-anchor="middle"
                   >
                     {{ bucket.label }}
@@ -1042,13 +1081,15 @@
                 class="chart-tooltip"
                 :style="{
                   left:
-                    xFor(hoveredMemoryIndex, memoryChart.buckets.length) > chartWidth / 2
-                      ? '58px'
+                    xFor(hoveredMemoryIndex, memoryChart.buckets.length, memoryChartLeftPadding) >
+                    chartWidth / 2
+                      ? '78px'
                       : 'auto',
                   right:
-                    xFor(hoveredMemoryIndex, memoryChart.buckets.length) > chartWidth / 2
+                    xFor(hoveredMemoryIndex, memoryChart.buckets.length, memoryChartLeftPadding) >
+                    chartWidth / 2
                       ? 'auto'
-                      : '58px',
+                      : '28px',
                 }"
               >
                 <div class="tooltip-time">{{ memoryChart.buckets[hoveredMemoryIndex].label }}</div>
@@ -1163,12 +1204,9 @@
                   <rect
                     v-for="(bucket, idx) in chartData.buckets"
                     :key="bucket.timestamp"
-                    :x="
-                      xFor(idx, chartData.buckets.length) -
-                        (xFor(1, chartData.buckets.length) - xFor(0, chartData.buckets.length)) / 2
-                    "
+                    :x="hotspotRect(idx, chartData.buckets.length).x"
                     y="0"
-                    :width="xFor(1, chartData.buckets.length) - xFor(0, chartData.buckets.length)"
+                    :width="hotspotRect(idx, chartData.buckets.length).width"
                     :height="chartHeight"
                     fill="transparent"
                     style="cursor: crosshair"
@@ -1182,7 +1220,7 @@
                     <text
                       v-if="shouldShowBucketLabel(index)"
                       :x="xFor(index, chartData.buckets.length)"
-                      :y="chartHeight - 14"
+                      :y="chartHeight - 12"
                       text-anchor="middle"
                     >
                       {{ bucket.label }}
@@ -1301,10 +1339,10 @@
               <h3>{{ t('用户排行') }}</h3>
               <p class="text-muted">{{ t('当前日志窗口内按用户聚合') }}</p>
             </div>
-            <el-radio-group v-model="userRankMode" size="small">
-              <el-radio-button label="requests">{{ t('按请求') }}</el-radio-button>
-              <el-radio-button label="tokens">{{ t('按 Token') }}</el-radio-button>
-              <el-radio-button label="credits">{{ t('按余额') }}</el-radio-button>
+            <el-radio-group v-model="userRankMode" size="small" class="user-rank-toggle">
+              <el-radio-button value="requests">{{ t('按请求') }}</el-radio-button>
+              <el-radio-button value="tokens">{{ t('按 Token') }}</el-radio-button>
+              <el-radio-button value="credits">{{ t('按余额') }}</el-radio-button>
             </el-radio-group>
           </div>
           <div v-if="rankedUsers.length" class="user-bars">
@@ -1343,7 +1381,7 @@
           </div>
           <div v-if="riskyUsers.length" class="risk-list">
             <div v-for="user in riskyUsers" :key="user.id" class="risk-item">
-              <div>
+              <div class="risk-item__main">
                 <strong :title="user.name">{{ user.name }}</strong>
                 <span class="text-muted">{{ user.secondary }}</span>
               </div>
@@ -1372,8 +1410,8 @@
         <el-table-column :label="t('时间')" width="180">
           <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
         </el-table-column>
-        <el-table-column prop="path" :label="t('路径')" min-width="200" />
-        <el-table-column prop="model" :label="t('模型')" min-width="180" />
+        <el-table-column prop="path" :label="t('路径')" min-width="200" show-overflow-tooltip />
+        <el-table-column prop="model" :label="t('模型')" min-width="180" show-overflow-tooltip />
         <el-table-column :label="t('状态')" width="100">
           <template #default="{ row }">
             <el-tag :type="row.success ? 'success' : 'danger'" effect="light" round>
@@ -1397,12 +1435,14 @@
   .performance-charts {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
     gap: 16px;
   }
 
   .usage-dashboard {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 320px;
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
+    align-items: stretch;
     gap: 18px;
 
     &__main {
@@ -1410,6 +1450,10 @@
       display: flex;
       flex-direction: column;
       gap: 16px;
+
+      > .chart-shell {
+        flex: 1;
+      }
     }
   }
 
@@ -1423,14 +1467,22 @@
 
   .chart-shell {
     min-width: 0;
+    display: flex;
+    flex-direction: column;
     padding: 18px 18px 14px;
 
     &__header {
       display: flex;
+      flex-wrap: wrap;
       justify-content: space-between;
       align-items: flex-start;
-      gap: 16px;
-      margin-bottom: 10px;
+      gap: 8px 16px;
+      margin-bottom: 12px;
+
+      > div:first-child {
+        min-width: 0;
+        flex: 1 1 180px;
+      }
 
       h3 {
         margin: 0;
@@ -1449,19 +1501,28 @@
   .user-chart-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
     gap: 16px;
   }
 
   .user-chart-card {
     min-width: 0;
+    display: flex;
+    flex-direction: column;
     padding: 18px;
 
     &__header {
       display: flex;
+      flex-wrap: wrap;
       align-items: flex-start;
       justify-content: space-between;
-      gap: 12px;
+      gap: 10px 12px;
       margin-bottom: 16px;
+
+      > div:first-child {
+        min-width: 0;
+        flex: 1 1 160px;
+      }
 
       h3 {
         margin: 0;
@@ -1476,10 +1537,15 @@
       }
 
       > span {
+        flex: 0 0 auto;
         font-size: 12px;
         white-space: nowrap;
       }
     }
+  }
+
+  .user-rank-toggle {
+    flex: 0 0 auto;
   }
 
   .user-bars {
@@ -1635,6 +1701,10 @@
     border-radius: 12px;
     background: rgba(239, 91, 107, 0.045);
 
+    &__main {
+      min-width: 0;
+    }
+
     strong,
     span {
       display: block;
@@ -1670,7 +1740,8 @@
   }
 
   .user-chart-empty {
-    min-height: 250px;
+    flex: 1;
+    min-height: 160px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1681,10 +1752,11 @@
   .chart-legend {
     display: flex;
     align-items: center;
-    justify-content: flex-end;
+    justify-content: flex-start;
+    flex: 0 1 auto;
     flex-wrap: wrap;
-    gap: 8px 14px;
-    max-width: 58%;
+    gap: 6px 12px;
+    max-width: 100%;
     color: var(--kp-text-secondary);
     font-size: 12px;
 
@@ -1709,14 +1781,23 @@
 
   .chart-stage {
     position: relative;
-    min-height: 300px;
+    flex: 1;
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-width: 0;
     overflow: hidden;
+
+    &.is-empty {
+      min-height: 200px;
+    }
   }
 
   .usage-chart {
     display: block;
     width: 100%;
-    height: 320px;
+    height: auto;
+    aspect-ratio: 760 / 280;
 
     text {
       fill: var(--kp-text-muted);
@@ -1761,12 +1842,12 @@
 
   .chart-tooltip {
     position: absolute;
-    top: 48px;
+    top: 12px;
     padding: 10px 12px;
     border-radius: 8px;
-    background: color-mix(in srgb, white 38%, transparent);
+    background: rgba(255, 255, 255, 0.94);
     border: 1px solid var(--el-border-color);
-    box-shadow: none;
+    box-shadow: 0 6px 20px rgba(15, 23, 42, 0.1);
     pointer-events: none;
     z-index: 100;
     min-width: 150px;
@@ -1776,7 +1857,7 @@
   }
 
   .dashboard-view.is-classic .chart-tooltip {
-    background: rgba(255, 255, 255, 0.92);
+    background: rgba(255, 255, 255, 0.94);
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
     border: 1px solid var(--kp-border);
@@ -1784,29 +1865,33 @@
   }
 
   .dashboard-view.is-editorial {
+    .performance-charts {
+      margin-top: 12px;
+    }
+
     .performance-charts,
     .user-chart-grid {
-      gap: 8px;
+      gap: 12px;
     }
 
     .usage-dashboard {
-      gap: 8px;
+      gap: 12px;
 
       &__main {
-        gap: 8px;
+        gap: 12px;
       }
     }
 
     .chart-shell,
     .user-chart-card,
     .model-rank {
-      padding: 10px 12px;
+      padding: 14px 16px;
     }
 
     .chart-shell__header,
     .user-chart-card__header,
     .model-rank__header {
-      margin-bottom: 8px;
+      margin-bottom: 10px;
 
       h3 {
         font-size: 14px;
@@ -1815,9 +1900,9 @@
     }
 
     .chart-tooltip {
-      background: color-mix(in srgb, white 38%, transparent);
+      background: rgba(255, 255, 255, 0.95);
       border: 1px solid var(--el-border-color);
-      box-shadow: none;
+      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.08);
     }
   }
 
@@ -1876,13 +1961,16 @@
 
   .model-rank {
     min-width: 0;
+    display: flex;
+    flex-direction: column;
     padding: 18px;
     align-self: stretch;
 
     &__header {
       display: flex;
+      flex-wrap: wrap;
       justify-content: space-between;
-      gap: 12px;
+      gap: 6px 12px;
       align-items: flex-start;
       margin-bottom: 16px;
 
@@ -1958,7 +2046,8 @@
     }
 
     &__empty {
-      min-height: 230px;
+      flex: 1;
+      min-height: 180px;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -2014,12 +2103,10 @@
       }
     }
 
-    .usage-chart {
-      min-width: 620px;
-    }
-
-    .chart-stage {
-      overflow-x: auto;
+    .chart-tooltip {
+      top: 8px;
+      min-width: 132px;
+      padding: 8px 10px;
     }
   }
 </style>

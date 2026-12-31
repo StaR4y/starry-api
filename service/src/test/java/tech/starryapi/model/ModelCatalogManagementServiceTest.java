@@ -286,6 +286,114 @@ class ModelCatalogManagementServiceTest {
         assertThat(result.contextWindow()).isEqualTo(400_000);
     }
 
+    @Test
+    void allowsAddingCustomModelIdsUnderAllDefaultVendorsWithoutBadgeColor() {
+        for (String vendor : List.of("OpenAI", "Anthropic", "Google", "DeepSeek")) {
+            String modelId = vendor.toLowerCase() + "-custom-preview";
+            ModelDtos.UpsertManagedModelRequest request = new ModelDtos.UpsertManagedModelRequest(
+                modelId,
+                vendor + " Custom Preview",
+                null,
+                vendor,
+                vendor,
+                modelId,
+                "OPENAI_CHAT_COMPLETIONS",
+                "/v1/chat/completions",
+                200_000,
+                null,
+                true,
+                null
+            );
+
+            ModelDtos.ManagedModelResponse saved = service.upsert(request).block();
+
+            assertThat(saved).isNotNull();
+            assertThat(saved.id()).isEqualTo(modelId);
+            assertThat(saved.provider()).isEqualTo(vendor);
+            assertThat(saved.builtIn()).isFalse();
+            assertThat(saved.enabled()).isTrue();
+            assertThat(provider.models()).anyMatch(spec -> spec.id().equals(modelId));
+        }
+    }
+
+    @Test
+    void canonicalizesLowercaseDefaultVendorNamesOnUpsert() {
+        ModelDtos.ManagedModelResponse saved = service.upsert(new ModelDtos.UpsertManagedModelRequest(
+            "deepseek-v4.1-flash",
+            "DeepSeek V4.1 Flash",
+            null,
+            "deepseek",
+            "DeepSeek V4",
+            "deepseek-v4.1-flash",
+            "OPENAI_CHAT_COMPLETIONS",
+            "/v1/chat/completions",
+            200_000,
+            null,
+            true,
+            null
+        )).block();
+
+        assertThat(saved).isNotNull();
+        assertThat(saved.provider()).isEqualTo("DeepSeek");
+        assertThat(provider.managedModels())
+            .filteredOn(model -> model.id().equals("deepseek-v4.1-flash"))
+            .singleElement()
+            .extracting(ModelDtos.ManagedModelResponse::provider)
+            .isEqualTo("DeepSeek");
+    }
+
+    @Test
+    void roundTripsDefaultVendorModelWithProductionJsonMapper() throws Exception {
+        tech.starryapi.config.ProductionJson.run(json -> {
+            ModelCatalogManagementService prodService = new ModelCatalogManagementService(
+                repository,
+                json.mapper(),
+                new DefaultModelCatalogProvider()
+            );
+            String payload = """
+                {
+                  "id": "deepseek-v4.1-flash",
+                  "name": "DeepSeek-V4.1-Flash",
+                  "icon": null,
+                  "provider": "DeepSeek",
+                  "family": "DeepSeek V4",
+                  "targetModelId": "deepseek-v4.1-flash",
+                  "requestFormat": "OPENAI_CHAT_COMPLETIONS",
+                  "endpoint": "/v1/chat/completions",
+                  "contextWindow": 200000,
+                  "description": null,
+                  "enabled": true
+                }
+                """;
+            ModelDtos.UpsertManagedModelRequest request = json.mapper()
+                .readValue(payload, ModelDtos.UpsertManagedModelRequest.class);
+
+            ModelDtos.ManagedModelResponse saved = prodService.upsert(request).block();
+            assertThat(saved).isNotNull();
+            assertThat(saved.id()).isEqualTo("deepseek-v4.1-flash");
+            assertThat(saved.provider()).isEqualTo("DeepSeek");
+            assertThat(saved.badgeColor()).isNull();
+
+            // Simulate container restart: new provider + service reading persisted JSON from DB
+            DefaultModelCatalogProvider restartedProvider = new DefaultModelCatalogProvider();
+            ModelCatalogManagementService restartedService = new ModelCatalogManagementService(
+                repository,
+                json.mapper(),
+                restartedProvider
+            );
+            List<ModelDtos.ManagedModelResponse> listed = restartedService.list().block();
+            assertThat(listed)
+                .filteredOn(model -> model.id().equals("deepseek-v4.1-flash"))
+                .singleElement()
+                .satisfies(model -> {
+                    assertThat(model.provider()).isEqualTo("DeepSeek");
+                    assertThat(model.family()).isEqualTo("DeepSeek V4");
+                    assertThat(model.enabled()).isTrue();
+                    assertThat(model.builtIn()).isFalse();
+                });
+        });
+    }
+
     private ModelDtos.UpsertManagedModelRequest request(
         String id,
         String name,

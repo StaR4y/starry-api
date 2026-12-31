@@ -2,6 +2,8 @@ package tech.starryapi.account;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Locale;
@@ -17,6 +19,7 @@ import tech.starryapi.model.DefaultModelCatalogProvider;
 import tech.starryapi.model.ModelDtos;
 import tech.starryapi.platform.anthropic.AnthropicModelCatalog;
 import tech.starryapi.platform.catalog.ModelPriceRepoModelIds;
+import tech.starryapi.platform.catalog.PlatformModelCatalogSupport;
 import tech.starryapi.platform.core.PlatformCompletionResult;
 import tech.starryapi.platform.anthropic.AnthropicUpstreamClient;
 import tech.starryapi.platform.deepseek.DeepSeekModelCatalog;
@@ -197,13 +200,52 @@ public class AccountTestService {
     public AccountDtos.TestModelOptionsResponse modelOptions() {
         return new AccountDtos.TestModelOptionsResponse(
             KIRO_TEST_MODELS,
-            OPENAI_TEST_MODELS,
-            GOOGLE_TEST_MODELS,
-            ANTHROPIC_TEST_MODELS,
+            mergeCustomVendorModels(OPENAI_TEST_MODELS, AccountPlatforms.OPENAI_PROVIDER, "openai/"),
+            mergeCustomVendorModels(GOOGLE_TEST_MODELS, AccountPlatforms.GOOGLE_PROVIDER, null),
+            mergeCustomVendorModels(ANTHROPIC_TEST_MODELS, AccountPlatforms.ANTHROPIC_PROVIDER, "anthropic/"),
             CODEX_TEST_MODELS,
-            DEEPSEEK_TEST_MODELS,
+            mergeCustomVendorModels(DEEPSEEK_TEST_MODELS, AccountPlatforms.DEEPSEEK_PROVIDER, "deepseek/"),
             compatibleVendors()
         );
+    }
+
+    private List<AccountDtos.TestModelOption> mergeCustomVendorModels(
+        List<AccountDtos.TestModelOption> base,
+        String provider,
+        String stripPrefix
+    ) {
+        List<ModelDtos.ManagedModelResponse> managed = modelCatalog.managedModels();
+        if (managed == null || managed.isEmpty()) {
+            return base;
+        }
+        Set<String> seen = new LinkedHashSet<>();
+        List<AccountDtos.TestModelOption> merged = new ArrayList<>(base.size());
+        for (AccountDtos.TestModelOption item : base) {
+            merged.add(item);
+            if (item != null && item.value() != null) {
+                seen.add(item.value().trim().toLowerCase(Locale.ROOT));
+            }
+        }
+        for (ModelDtos.ManagedModelResponse model : managed) {
+            if (model == null
+                || Boolean.TRUE.equals(model.builtIn())
+                || Boolean.FALSE.equals(model.enabled())
+                || !PlatformModelCatalogSupport.sameCatalogProvider(model.provider(), provider)) {
+                continue;
+            }
+            String candidate = firstNonBlank(model.targetModelId(), model.id());
+            if (candidate == null || candidate.isBlank()) {
+                continue;
+            }
+            candidate = candidate.trim();
+            if (stripPrefix != null && candidate.toLowerCase(Locale.ROOT).startsWith(stripPrefix)) {
+                candidate = candidate.substring(stripPrefix.length());
+            }
+            if (!candidate.isBlank() && seen.add(candidate.toLowerCase(Locale.ROOT))) {
+                merged.add(option(candidate, candidate));
+            }
+        }
+        return List.copyOf(merged);
     }
 
     private List<AccountDtos.CompatibleVendorModels> compatibleVendors() {
@@ -575,6 +617,20 @@ public class AccountTestService {
             : normalized;
         if (routeModel.startsWith("deepseek-") || routeModel.startsWith("deepseek/")) {
             return DeepSeekModelCatalog.canonicalModelId(model);
+        }
+        if (modelCatalog.managedModels() != null) {
+            for (ModelDtos.ManagedModelResponse managed : modelCatalog.managedModels()) {
+                if (managed != null
+                    && !Boolean.TRUE.equals(managed.builtIn())
+                    && !Boolean.FALSE.equals(managed.enabled())
+                    && PlatformModelCatalogSupport.sameCatalogProvider(managed.provider(), AccountPlatforms.DEEPSEEK_PROVIDER)) {
+                    String id = firstNonBlank(managed.id(), "");
+                    String target = firstNonBlank(managed.targetModelId(), id);
+                    if (routeModel.equalsIgnoreCase(id) || routeModel.equalsIgnoreCase(target)) {
+                        return target.trim();
+                    }
+                }
+            }
         }
         return DEFAULT_DEEPSEEK_TEST_MODEL;
     }

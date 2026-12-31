@@ -9,7 +9,8 @@ public record AccountPoolRequestContext(
     String upstreamModel,
     String providerHint,
     UUID circuitEpoch,
-    ModelPoolKey modelPoolKey
+    ModelPoolKey modelPoolKey,
+    String catalogVendor
 ) {
 
     public AccountPoolRequestContext(
@@ -18,7 +19,7 @@ public record AccountPoolRequestContext(
         String upstreamModel,
         String providerHint
     ) {
-        this(requestToken, requestedModel, upstreamModel, providerHint, null, null);
+        this(requestToken, requestedModel, upstreamModel, providerHint, null, null, null);
     }
 
     public AccountPoolRequestContext(
@@ -28,7 +29,18 @@ public record AccountPoolRequestContext(
         String providerHint,
         UUID circuitEpoch
     ) {
-        this(requestToken, requestedModel, upstreamModel, providerHint, circuitEpoch, null);
+        this(requestToken, requestedModel, upstreamModel, providerHint, circuitEpoch, null, null);
+    }
+
+    public AccountPoolRequestContext(
+        String requestToken,
+        String requestedModel,
+        String upstreamModel,
+        String providerHint,
+        UUID circuitEpoch,
+        ModelPoolKey modelPoolKey
+    ) {
+        this(requestToken, requestedModel, upstreamModel, providerHint, circuitEpoch, modelPoolKey, null);
     }
 
     public AccountPoolRequestContext {
@@ -37,6 +49,7 @@ public record AccountPoolRequestContext(
         upstreamModel = clean(upstreamModel);
         providerHint = clean(providerHint);
         modelPoolKey = circuitEpoch == null ? null : modelPoolKey;
+        catalogVendor = clean(catalogVendor);
     }
 
     private static String clean(String value) {

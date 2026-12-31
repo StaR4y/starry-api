@@ -483,6 +483,42 @@ class AccountPoolServiceTest {
     }
 
     @Test
+    void customCatalogVendorSelectionIsolatesDifferentCustomVendors() {
+        ProxyAccountRepository repository = mock(ProxyAccountRepository.class);
+        ProxyAccountEntity glm = openAiPoolAccount("glm-key");
+        glm.setProvider("GLM");
+        glm.setBaseUrl("https://open.bigmodel.cn/api/paas/v4");
+        ProxyAccountEntity kimi = openAiPoolAccount("kimi-key");
+        kimi.setProvider("Kimi");
+        kimi.setBaseUrl("https://api.moonshot.cn/v1");
+        when(repository.findAllByEnabledTrue()).thenReturn(Flux.just(glm, kimi));
+
+        AccountPoolService service = new AccountPoolService(repository, null, new ProxyProperties());
+        service.refreshCache().block();
+
+        AccountPoolRequestContext glmContext = new AccountPoolRequestContext(
+            "req-glm", "glm-5.4", "glm-5.4", AccountPlatforms.OPENAI_COMPATIBLE_PROVIDER, null, null, "GLM"
+        );
+        AccountPoolRequestContext kimiContext = new AccountPoolRequestContext(
+            "req-kimi", "kimi-k2.5", "kimi-k2.5", AccountPlatforms.OPENAI_COMPATIBLE_PROVIDER, null, null, "Kimi"
+        );
+
+        assertThat(service.selectOpenAiCompatibleAccountForPool("session-1", glmContext).block())
+            .extracting(ProxyAccountEntity::getAccountId)
+            .isEqualTo("glm-key");
+        assertThat(service.selectOpenAiCompatibleAccountForPool("session-1", kimiContext).block())
+            .extracting(ProxyAccountEntity::getAccountId)
+            .isEqualTo("kimi-key");
+        // When a vendor has its own accounts, exhausting them must NOT leak requests to another custom vendor's accounts.
+        assertThatThrownBy(() -> service.selectOpenAiCompatibleAccountForPool("session-1", List.of("glm-key"), glmContext).block())
+            .isInstanceOfSatisfying(ApiException.class, error ->
+                assertThat(error.getCode()).isEqualTo("NO_AVAILABLE_ACCOUNT"));
+        assertThatThrownBy(() -> service.selectOpenAiCompatibleAccountForPool("session-1", List.of("kimi-key"), kimiContext).block())
+            .isInstanceOfSatisfying(ApiException.class, error ->
+                assertThat(error.getCode()).isEqualTo("NO_AVAILABLE_ACCOUNT"));
+    }
+
+    @Test
     void contextScopedAffinityUsesTheSameKeyForCommitAndReadWithoutOscillation() {
         ProxyAccountRepository repository = mock(ProxyAccountRepository.class);
         ProxyAccountEntity first = openAiPoolAccount("openai-main");

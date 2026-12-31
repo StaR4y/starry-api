@@ -1,7 +1,7 @@
 <script setup lang="ts">
   import { t } from '@/i18n';
   import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
-  import { useRouter } from 'vue-router';
+  import { useRoute, useRouter } from 'vue-router';
   import {
     ElCollapseTransition,
     ElMessage,
@@ -50,6 +50,7 @@
 
   type Workspace = 'catalog' | 'order' | 'pricing' | 'style';
 
+  const route = useRoute();
   const router = useRouter();
   const loading = ref(false);
   const syncingOfficial = ref(false);
@@ -185,7 +186,13 @@
       if (statusFilter.value === 'disabled' && model.enabled) return false;
       if (statusFilter.value === 'custom' && model.builtIn) return false;
       if (statusFilter.value === 'builtin' && !model.builtIn) return false;
-      if (vendorFilter.value !== 'all' && model.provider !== vendorFilter.value) return false;
+      if (
+        vendorFilter.value !== 'all' &&
+        (canonicalCatalogProvider(model.provider) || model.provider) !==
+          (canonicalCatalogProvider(vendorFilter.value) || vendorFilter.value)
+      ) {
+        return false;
+      }
       if (!query) return true;
       return [model.id, model.name, model.provider, model.family, model.targetModelId].some(
         (value) => value.toLowerCase().includes(query),
@@ -226,6 +233,8 @@
     return Boolean(group?.models.length && group.models.every((model) => !model.builtIn));
   }
 
+  let routeProviderApplied = false;
+
   async function load() {
     const seq = ++loadSeq;
     loading.value = true;
@@ -239,6 +248,12 @@
       if (view) {
         display.value = normalizeModelCatalogDisplay(view.display);
         catalogOrder.value = view.modelIds ?? [];
+      }
+      if (!routeProviderApplied && typeof route.query.provider === 'string') {
+        routeProviderApplied = true;
+        const requestedProvider = canonicalCatalogProvider(route.query.provider) || route.query.provider.trim();
+        const matched = providerGroups.value.find((group) => group.provider === requestedProvider);
+        if (matched) vendorFilter.value = matched.provider;
       }
       if (
         !orderProvider.value ||
@@ -262,7 +277,13 @@
   }
 
   function openCreate() {
-    void router.push({ name: 'settings-model-create' });
+    void router.push({
+      name: 'settings-model-create',
+      query:
+        vendorFilter.value && vendorFilter.value !== 'all'
+          ? { provider: vendorFilter.value }
+          : undefined,
+    });
   }
 
   function openEdit(row: ManagedModel) {

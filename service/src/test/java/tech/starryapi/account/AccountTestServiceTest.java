@@ -972,6 +972,61 @@ class AccountTestServiceTest {
             anyString(), any(), any(), anyString(), anyBoolean(), anyBoolean(), eq(false));
     }
 
+    @Test
+    void modelOptionsIncludeAdminAddedModelsForDefaultVendorsAndCanTestCustomDeepSeekModel() {
+        ProxyAccountRepository repository = mock(ProxyAccountRepository.class);
+        AccountPoolService accountPoolService = mock(AccountPoolService.class);
+        OpenAiAccountTestClient openAiAccountTestClient = mock(OpenAiAccountTestClient.class);
+        DefaultModelCatalogProvider catalog = new DefaultModelCatalogProvider();
+        catalog.applyCustomizations(List.of(
+            new tech.starryapi.model.ModelCatalogCustomization(
+                "gpt-custom-preview", "GPT Custom", null, "OpenAI", "GPT-5", "gpt-custom-preview",
+                "OPENAI_CHAT_COMPLETIONS", "/v1/chat/completions", 200_000, null, true, null
+            ),
+            new tech.starryapi.model.ModelCatalogCustomization(
+                "claude-custom-preview", "Claude Custom", null, "Anthropic", "Claude 4", "claude-custom-preview",
+                "OPENAI_CHAT_COMPLETIONS", "/v1/chat/completions", 200_000, null, true, null
+            ),
+            new tech.starryapi.model.ModelCatalogCustomization(
+                "gemini-custom-preview", "Gemini Custom", null, "Google", "Gemini 3", "gemini-custom-preview",
+                "OPENAI_CHAT_COMPLETIONS", "/v1/chat/completions", 200_000, null, true, null
+            ),
+            new tech.starryapi.model.ModelCatalogCustomization(
+                "ds-custom-preview", "DS Custom", null, "DeepSeek", "DeepSeek V4", "ds-custom-preview",
+                "OPENAI_CHAT_COMPLETIONS", "/v1/chat/completions", 200_000, null, true, null
+            )
+        ));
+        ProxyAccountEntity deepSeek = deepSeekAccount("ds-1", "sk-ds");
+        when(repository.findAll()).thenReturn(Flux.just(deepSeek));
+        when(openAiAccountTestClient.test(eq(deepSeek), eq("ds-custom-preview"), eq("ping")))
+            .thenReturn(Mono.just(new PlatformCompletionResult("OK", PlatformUsage.zero())));
+        when(accountPoolService.recordTestSuccess(eq("ds-1"), eq(0L), eq(false))).thenReturn(Mono.empty());
+
+        AccountTestService service = new AccountTestService(
+            objectMapper,
+            repository,
+            accountPoolService,
+            new KiroPayloadFactory(objectMapper, catalog),
+            mock(KiroUpstreamClient.class),
+            openAiAccountTestClient,
+            mock(AnthropicUpstreamClient.class),
+            catalog
+        );
+
+        AccountDtos.TestModelOptionsResponse options = service.modelOptions();
+        assertThat(options.openAi()).extracting(AccountDtos.TestModelOption::value).contains("gpt-custom-preview");
+        assertThat(options.anthropic()).extracting(AccountDtos.TestModelOption::value).contains("claude-custom-preview");
+        assertThat(options.google()).extracting(AccountDtos.TestModelOption::value).contains("gemini-custom-preview");
+        assertThat(options.deepSeek()).extracting(AccountDtos.TestModelOption::value).contains("ds-custom-preview");
+
+        AccountDtos.TestAccountsResponse response = service
+            .test(new AccountDtos.TestAccountsRequest(null, true, "ds-custom-preview", "ping", 1, false))
+            .block();
+        assertThat(response).isNotNull();
+        assertThat(response.success()).isEqualTo(1);
+        verify(openAiAccountTestClient).test(eq(deepSeek), eq("ds-custom-preview"), eq("ping"));
+    }
+
     private ProxyAccountEntity account(String accountId, String accessToken) {
         ProxyAccountEntity account = new ProxyAccountEntity();
         account.setAccountId(accountId);

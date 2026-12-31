@@ -84,9 +84,17 @@
         trigger: 'blur',
       },
       {
-        pattern: /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,254}$/,
-        get message() {
-          return t('仅支持字母、数字及 . _ : / -');
+        validator: (_rule, value, callback) => {
+          const trimmed = typeof value === 'string' ? value.trim() : '';
+          if (!trimmed) {
+            callback(new Error(t('请输入模型 ID')));
+            return;
+          }
+          if (!/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,254}$/.test(trimmed)) {
+            callback(new Error(t('仅支持字母、数字及 . _ : / -')));
+            return;
+          }
+          callback();
         },
         trigger: 'blur',
       },
@@ -157,7 +165,11 @@
     Array.from(
       new Set(
         models.value
-          .filter((model) => model.provider === form.provider)
+          .filter(
+            (model) =>
+              (canonicalCatalogProvider(model.provider) || model.provider) ===
+              (canonicalCatalogProvider(form.provider) || form.provider),
+          )
           .map((model) => model.family)
           .filter(Boolean),
       ),
@@ -259,7 +271,9 @@
     form.badgeColor = vendorColor(provider);
     const providerFamilies = Array.from(
       new Set(
-        models.value.filter((model) => model.provider === provider).map((model) => model.family),
+        models.value
+          .filter((model) => (canonicalCatalogProvider(model.provider) || model.provider) === provider)
+          .map((model) => model.family),
       ),
     );
     chooseFamily(
@@ -292,40 +306,80 @@
       const preferredProvider =
         canonicalCatalogProvider(queryValue('provider')) || queryValue('provider');
       const preferredFamily = queryValue('family');
-      const initialProvider = providerOptions.value.some(
-        (provider) => provider.name === preferredProvider,
-      )
-        ? preferredProvider
-        : providerOptions.value[0]?.name;
+      const matchedPreferred = Boolean(
+        preferredProvider &&
+          providerOptions.value.some((provider) => provider.name === preferredProvider),
+      );
+      const initialProvider = matchedPreferred ? preferredProvider : providerOptions.value[0]?.name;
       if (initialProvider) {
         chooseProvider(initialProvider, preferredFamily);
       } else {
         chooseProvider(CUSTOM_VALUE);
       }
-      if (providerDone.value) openSection.value = 'info';
+      openSection.value = matchedPreferred && providerDone.value ? 'info' : 'provider';
     } catch {
       chooseProvider(CUSTOM_VALUE);
+      openSection.value = 'provider';
     } finally {
       catalogLoading.value = false;
     }
   }
 
+  function sectionForInvalidFields(fields?: Record<string, unknown>): SectionKey {
+    const keys = Object.keys(fields ?? {});
+    if (keys.some((key) => key === 'provider' || key === 'family' || key === 'badgeColor')) {
+      return 'provider';
+    }
+    if (keys.some((key) => key === 'endpoint')) {
+      return 'advanced';
+    }
+    return providerDone.value ? 'info' : 'provider';
+  }
+
+  function firstInvalidMessage(fields?: Record<string, Array<{ message?: string }>>): string {
+    for (const entries of Object.values(fields ?? {})) {
+      const message = entries?.[0]?.message;
+      if (message) return message;
+    }
+    return t('请完善模型表单中的必填项');
+  }
+
+  function onRequestFormatChange(format: string) {
+    if (format === 'OPENAI_RESPONSES' && form.endpoint.trim() === '/v1/chat/completions') {
+      form.endpoint = '/v1/responses';
+    } else if (format === 'OPENAI_CHAT_COMPLETIONS' && form.endpoint.trim() === '/v1/responses') {
+      form.endpoint = '/v1/chat/completions';
+    }
+  }
+
   async function submitForm() {
     if (!formRef.value) return;
-    const valid = await formRef.value.validate().catch(() => false);
+    form.id = form.id.trim();
+    form.name = form.name.trim();
+    form.endpoint = form.endpoint.trim();
+    let invalidFields: Record<string, Array<{ message?: string }>> | undefined;
+    const valid = await formRef.value
+      .validate()
+      .then(() => true)
+      .catch((fields: Record<string, Array<{ message?: string }>>) => {
+        invalidFields = fields;
+        return false;
+      });
     if (!valid) {
-      openSection.value = providerDone.value ? 'info' : 'provider';
+      openSection.value = sectionForInvalidFields(invalidFields);
+      ElMessage.warning(firstInvalidMessage(invalidFields));
       return;
     }
     saving.value = true;
     try {
       const id = form.id.trim();
+      const savedProvider = form.provider?.trim() || 'Custom';
       await modelsApi.upsert({
         ...form,
         id,
         name: form.name.trim(),
         icon: form.icon?.trim() || null,
-        provider: form.provider?.trim() || 'Custom',
+        provider: savedProvider,
         family: form.family?.trim() || 'Custom',
         targetModelId: form.targetModelId?.trim() || id,
         endpoint: form.endpoint.trim(),
@@ -333,7 +387,10 @@
         badgeColor: isCustomCatalogVendor.value ? form.badgeColor : undefined,
       });
       ElMessage.success(t('模型已添加'));
-      await router.push({ name: 'settings-models' });
+      await router.push({
+        name: 'settings-models',
+        query: { provider: canonicalCatalogProvider(savedProvider) || savedProvider },
+      });
     } finally {
       saving.value = false;
     }
@@ -541,7 +598,11 @@
             <div v-show="openSection === 'info'" class="accordion-card__body">
               <div class="form-grid">
                 <el-form-item :label="t('模型 ID')" prop="id" class="form-grid__wide">
-                  <el-input v-model="form.id" :placeholder="t('例如 gpt-4.1')" />
+                  <el-input
+                    v-model="form.id"
+                    :placeholder="t('例如 gpt-4.1')"
+                    @blur="form.id = form.id.trim()"
+                  />
                   <p v-if="existingModel" class="field-hint field-hint--warning">
                     {{ t('该 ID 已存在（') }}{{ existingModel.name
                     }}{{ t('），保存后将更新原模型') }}
@@ -601,6 +662,17 @@
                 </el-form-item>
                 <el-form-item :label="t('模型图标')" class="form-grid__wide">
                   <ModelIconField v-model:icon="form.icon" :provider="form.provider" />
+                </el-form-item>
+                <el-form-item :label="t('请求格式')" class="form-grid__wide">
+                  <el-radio-group
+                    v-model="form.requestFormat"
+                    @change="onRequestFormatChange(String($event))"
+                  >
+                    <el-radio-button value="OPENAI_CHAT_COMPLETIONS">
+                      Chat Completions
+                    </el-radio-button>
+                    <el-radio-button value="OPENAI_RESPONSES">Responses</el-radio-button>
+                  </el-radio-group>
                 </el-form-item>
                 <el-form-item label="Endpoint" prop="endpoint" class="form-grid__wide">
                   <el-input v-model="form.endpoint" placeholder="/v1/chat/completions" />

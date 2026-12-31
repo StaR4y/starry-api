@@ -781,11 +781,27 @@ public class OpenAiUpstreamClient {
         if (AccountPlatforms.isDeepSeek(account)) {
             return DeepSeekModelCatalog.canonicalModelId(cleaned);
         }
-        String unprefixed = lower.startsWith("openai/") ? lower.substring("openai/".length()) : lower;
+        if (AccountPlatforms.isCustomOpenAiCompatibleAccount(account)) {
+            // Custom OpenAI-compatible vendors (e.g. GLM, Moonshot, Qwen, MiniMax, OpenRouter)
+            // expect their own model IDs verbatim without adding an "openai/" prefix or lowercasing.
+            return cleaned;
+        }
+        String unprefixed = lower.startsWith("openai/") ? cleaned.substring("openai/".length()) : cleaned;
+        String unprefixedLower = unprefixed.toLowerCase(Locale.ROOT);
         if (AccountPlatforms.isCodex(account) || isOfficialOpenAiBaseUrl(account)) {
+            return unprefixedLower;
+        }
+        if (unprefixed.contains("/") || !isOpenAiRelayModel(unprefixedLower)) {
             return unprefixed;
         }
-        return unprefixed.contains("/") ? unprefixed : "openai/" + unprefixed;
+        return "openai/" + unprefixedLower;
+    }
+
+    private boolean isOpenAiRelayModel(String normalizedModel) {
+        return normalizedModel.startsWith("gpt")
+            || normalizedModel.startsWith("chatgpt")
+            || normalizedModel.startsWith("codex")
+            || normalizedModel.matches("o\\d.*");
     }
 
     private String codexCompatibleModel(String model) {
@@ -834,9 +850,13 @@ public class OpenAiUpstreamClient {
         }
         String normalized = message.toLowerCase(Locale.ROOT);
         return normalized.contains("model_not_found")
+            || normalized.contains("invalid_model")
+            || normalized.contains("unknown model")
             || normalized.contains("no available channel for model")
             || normalized.contains("model does not exist")
-            || normalized.contains("does not support model");
+            || normalized.contains("does not support model")
+            || normalized.contains("model not found")
+            || normalized.contains("模型不存在");
     }
 
     private List<String> sseDataPayloads(String rawBody) {

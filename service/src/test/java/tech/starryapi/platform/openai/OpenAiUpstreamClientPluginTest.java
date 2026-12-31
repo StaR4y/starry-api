@@ -190,7 +190,8 @@ class OpenAiUpstreamClientPluginTest {
 
     @Test
     void anAccountThatIsNotAPluginsStillGetsTheOpenAiPrefix() throws Exception {
-        // The same client and the same model, with the plugin transport in the chain: only the Base URL differs.
+        // The same client with the plugin transport in the chain: HTTP accounts never enter the plugin transport.
+        // Generic OpenAI-compatible relays still prefix OpenAI models, while custom-vendor HTTP accounts keep their own model ID.
         AtomicReference<String> model = new AtomicReference<>();
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/v1/chat/completions", exchange -> {
@@ -203,13 +204,19 @@ class OpenAiUpstreamClientPluginTest {
         });
         server.start();
         try {
-            ProxyAccountEntity relay = pluginAccount();
-            relay.setBaseUrl("http://127.0.0.1:" + server.getAddress().getPort() + "/v1");
+            String httpBaseUrl = "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
+            ProxyAccountEntity genericRelay = pluginAccount();
+            genericRelay.setProvider(AccountPlatforms.OPENAI_COMPATIBLE_PROVIDER);
+            genericRelay.setBaseUrl(httpBaseUrl);
+            ProxyAccountEntity customVendorHttp = pluginAccount();
+            customVendorHttp.setBaseUrl(httpBaseUrl);
             serve(request -> answer(200, CHAT_ANSWER));
 
-            client.complete(relay, chatRequest("m"), "workbuddy-x").block(Duration.ofSeconds(30));
+            client.complete(genericRelay, chatRequest("gpt-5.4"), "gpt-5.4").block(Duration.ofSeconds(30));
+            assertThat(model.get()).isEqualTo("openai/gpt-5.4");
 
-            assertThat(model.get()).isEqualTo("openai/workbuddy-x");
+            client.complete(customVendorHttp, chatRequest("m"), "workbuddy-x").block(Duration.ofSeconds(30));
+            assertThat(model.get()).isEqualTo("workbuddy-x");
             assertThat(received).as("the plugin was not asked").isEmpty();
         } finally {
             server.stop(0);

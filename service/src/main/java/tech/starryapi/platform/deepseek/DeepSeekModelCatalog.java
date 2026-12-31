@@ -49,7 +49,11 @@ public final class DeepSeekModelCatalog {
     }
 
     public static boolean supportsResponses(String modelId) {
-        return FLASH_MODEL_ID.equals(canonicalModelId(modelId));
+        String canonical = canonicalModelId(modelId);
+        return FLASH_MODEL_ID.equals(canonical)
+            || "deepseek-v4.1-flash".equals(canonical)
+            || "deepseek-flash".equals(canonical)
+            || "deepseek-flash-latest".equals(canonical);
     }
 
     public static String canonicalModelId(String modelId) {

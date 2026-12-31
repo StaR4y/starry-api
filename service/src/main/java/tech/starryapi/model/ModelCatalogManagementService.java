@@ -118,7 +118,16 @@ public class ModelCatalogManagementService {
                     next.add(normalized);
                 }
                 List<String> order = appendToOrder(state.order(), normalized.id());
-                return persist(syncVendorColor(next, normalized), order).thenReturn(normalized.id());
+                return persist(syncVendorColor(next, normalized), order)
+                    .doOnSuccess(ignored -> log.info(
+                        "Upserted managed model {} (provider={}, family={}, target={}, enabled={})",
+                        normalized.id(),
+                        normalized.provider(),
+                        normalized.family(),
+                        normalized.targetModelId(),
+                        normalized.enabled()
+                    ))
+                    .thenReturn(normalized.id());
             })
             .flatMap(modelId -> Mono.fromSupplier(() -> managedModel(modelId)));
     }
@@ -353,7 +362,7 @@ public class ModelCatalogManagementService {
         if (hasControlCharacter(endpoint)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "MODEL_ENDPOINT_INVALID", "Model endpoint is invalid");
         }
-        String providerName = text(request.provider(), "Custom");
+        String providerName = canonicalFirstClassProvider(text(request.provider(), "Custom"));
         String badgeColor = normalizeBadgeColor(request.badgeColor());
         if (badgeColor == null) {
             badgeColor = inheritedVendorColor(providerName);
@@ -395,6 +404,16 @@ public class ModelCatalogManagementService {
             || providerKey.contains("enterprise")
             || providerKey.contains("sso")
             || providerKey.contains("idc");
+    }
+
+    private String canonicalFirstClassProvider(String providerName) {
+        return switch (key(providerName)) {
+            case "openai" -> "OpenAI";
+            case "anthropic", "claude" -> "Anthropic";
+            case "google", "gemini" -> "Google";
+            case "deepseek" -> "DeepSeek";
+            default -> providerName;
+        };
     }
 
     private String normalizeBadgeColor(String color) {

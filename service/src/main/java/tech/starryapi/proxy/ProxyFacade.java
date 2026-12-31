@@ -3460,7 +3460,10 @@ public class ProxyFacade {
             && isOpenAiCompatibleModel(poolContext.upstreamModel())) {
             // The exclusive relay of another protocol is not part of this pool (design 7.5), so it is not tested for it either.
             // Nor are the accounts a plugin serves: they are not in it, and a request that was not theirs does not retest them.
-            return account -> AccountPlatforms.isGenericOpenAiCompatibleApiKey(account) && !accountPoolService.isExclusiveRelay(account);
+            String catalogVendor = poolContext.catalogVendor();
+            return account -> AccountPlatforms.isGenericOpenAiCompatibleApiKey(account)
+                && AccountPoolService.matchesCompatibleVendor(account, catalogVendor)
+                && !accountPoolService.isExclusiveRelay(account);
         }
         if (preferCodexAccounts) {
             return AccountPlatforms::isCodex;
@@ -3486,7 +3489,7 @@ public class ProxyFacade {
             return Mono.error(refusedToMeet());
         }
         if (route == UpstreamRoute.OPENAI) {
-            return openAiUpstreamClient.complete(account, request, mappedModel);
+            return openAiUpstreamClient.complete(account, request, openAiDispatchModel(account, mappedModel));
         }
         if (route == UpstreamRoute.ANTHROPIC && AccountPlatforms.isAnthropicApiKey(account)) {
             return anthropicUpstreamClient.complete(account, request, mappedModel);
@@ -3511,7 +3514,7 @@ public class ProxyFacade {
                 // A plugin answers Chat Completions only. The Responses output is rendered from the result here, as it is for Kiro.
                 return openAiUpstreamClient.complete(account, openAiRequestAdapter.responsesToChat(request), mappedModel);
             }
-            return openAiUpstreamClient.completeResponses(account, request, mappedModel);
+            return openAiUpstreamClient.completeResponses(account, request, openAiDispatchModel(account, mappedModel));
         }
         ObjectNode chat = openAiRequestAdapter.responsesToChat(request);
         if (route == UpstreamRoute.ANTHROPIC && AccountPlatforms.isAnthropicApiKey(account)) {
@@ -3574,7 +3577,8 @@ public class ProxyFacade {
             || normalized.startsWith("gpt")
             || normalized.startsWith("chatgpt")
             || normalized.matches("o\\d.*")
-            || isOpenAiCompatibleModel(normalized)) {
+            || isOpenAiCompatibleModel(normalized)
+            || isAdminManagedOpenAiRouteSpec(normalized)) {
             return UpstreamRoute.OPENAI;
         }
         if (responseMode == ResponseMode.ANTHROPIC_MESSAGES) {
@@ -3585,9 +3589,44 @@ public class ProxyFacade {
 
     private boolean isDeepSeekRouteModel(UpstreamRoute route, String model) {
         String normalized = routeModel(model);
-        return route == UpstreamRoute.OPENAI
-            && !normalized.startsWith("openai-compatible/")
-            && DeepSeekModelCatalog.canonicalModelId(normalized).startsWith("deepseek-");
+        if (route != UpstreamRoute.OPENAI || normalized.startsWith("openai-compatible/")) {
+            return false;
+        }
+        if (customOpenAiCompatibleSpec(normalized).isPresent()) {
+            return false;
+        }
+        if (DeepSeekModelCatalog.canonicalModelId(normalized).startsWith("deepseek-")) {
+            return true;
+        }
+        return catalogSpec(normalized)
+            .filter(spec -> ModelCatalogProvider.ADMIN_OWNER.equals(spec.ownedBy())
+                && AccountPlatforms.isDeepSeek(spec.provider()))
+            .isPresent();
+    }
+
+    private boolean isAdminManagedOpenAiRouteSpec(String normalizedModel) {
+        return catalogSpec(normalizedModel)
+            .filter(spec -> ModelCatalogProvider.ADMIN_OWNER.equals(spec.ownedBy()))
+            .filter(spec -> AccountPlatforms.isDeepSeek(spec.provider())
+                || AccountPlatforms.OPENAI_PROVIDER.equalsIgnoreCase(spec.provider()))
+            .isPresent();
+    }
+
+    private String openAiDispatchModel(ProxyAccountEntity account, String mappedModel) {
+        if (AccountPlatforms.isPluginBound(account) || mappedModel == null) {
+            return mappedModel;
+        }
+        String normalized = routeModel(mappedModel);
+        if (normalized.startsWith("openai-compatible/")) {
+            return mappedModel;
+        }
+        return catalogSpec(normalized)
+            .filter(spec -> ModelCatalogProvider.ADMIN_OWNER.equals(spec.ownedBy()))
+            .map(ModelDtos.ModelSpec::targetModelId)
+            .filter(target -> target != null && !target.isBlank())
+            .map(String::trim)
+            .filter(target -> !target.equals(mappedModel.trim()))
+            .orElse(mappedModel);
     }
 
     private String stripAnthropicPrefix(String model) {
@@ -3748,6 +3787,9 @@ public class ProxyFacade {
         boolean deepSeekRoute
     ) {
         String providerHint = providerHint(route, upstreamModel, deepSeekRoute);
+        String catalogVendor = (route == UpstreamRoute.OPENAI && !deepSeekRoute)
+            ? customOpenAiCompatibleVendor(upstreamModel).orElse(null)
+            : null;
         UUID circuitEpoch = accountPoolService.captureCircuitEpoch();
         return new AccountPoolRequestContext(
             requestId,
@@ -3760,7 +3802,8 @@ public class ProxyFacade {
                 upstreamModel,
                 providerHint,
                 circuitEpoch
-            )
+            ),
+            catalogVendor
         );
     }
 
@@ -4496,19 +4539,34 @@ public class ProxyFacade {
         if (local.startsWith("glm") || local.startsWith("chatglm")) {
             return true;
         }
-        return catalogSpec(normalized)
-            .filter(this::isCustomOpenAiCompatibleSpec)
-            .isPresent();
+        return customOpenAiCompatibleSpec(normalized).isPresent();
+    }
+
+    private Optional<ModelDtos.ModelSpec> customOpenAiCompatibleSpec(String model) {
+        String normalized = routeModel(model);
+        if (normalized.startsWith("openai-compatible/")) {
+            return Optional.empty();
+        }
+        return catalogSpec(normalized).filter(this::isCustomOpenAiCompatibleSpec);
+    }
+
+    private Optional<String> customOpenAiCompatibleVendor(String model) {
+        return customOpenAiCompatibleSpec(model)
+            .map(ModelDtos.ModelSpec::provider)
+            .filter(provider -> provider != null && !provider.isBlank());
     }
 
     private Optional<ModelDtos.ModelSpec> catalogSpec(String model) {
         String normalized = routeModel(model);
+        Optional<ModelDtos.ModelSpec> exact = modelCatalog.models().stream()
+            .filter(spec -> routeModel(spec.id()).equals(normalized))
+            .findFirst();
+        if (exact.isPresent()) {
+            return exact;
+        }
         String compact = compactModelId(normalized);
         return modelCatalog.models().stream()
-            .filter(spec -> {
-                String id = routeModel(spec.id());
-                return id.equals(normalized) || compactModelId(id).equals(compact);
-            })
+            .filter(spec -> compactModelId(routeModel(spec.id())).equals(compact))
             .findFirst();
     }
 

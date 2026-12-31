@@ -3217,6 +3217,219 @@ class ProxyFacadeRoutingTest {
         return service;
     }
 
+    @Test
+    void customVendorModelCarriesCatalogVendorAndUsesTargetModelIdWhenConfigured() throws Exception {
+        ApiKeyService apiKeyService = mock(ApiKeyService.class);
+        AccountPoolService accountPoolService = mock(AccountPoolService.class);
+        ModelMappingService modelMappingService = mock(ModelMappingService.class);
+        RateLimiterService rateLimiterService = mock(RateLimiterService.class);
+        KiroUpstreamClient kiroUpstreamClient = mock(KiroUpstreamClient.class);
+        OpenAiUpstreamClient openAiUpstreamClient = mock(OpenAiUpstreamClient.class);
+        StatsService statsService = mock(StatsService.class);
+        DefaultModelCatalogProvider modelCatalog = new DefaultModelCatalogProvider();
+        modelCatalog.applyCustomizations(List.of(new tech.starryapi.model.ModelCatalogCustomization(
+            "glm-5.4",
+            "GLM 5.4",
+            null,
+            "GLM",
+            "GLM 5",
+            "glm-4.5",
+            "OPENAI_CHAT_COMPLETIONS",
+            "/v1/chat/completions",
+            128000,
+            "GLM",
+            true,
+            "#4D6BFE"
+        )));
+        ProxyAccountEntity account = openAiAccount("glm-main");
+        account.setProvider("GLM");
+        account.setBaseUrl("https://open.bigmodel.cn/api/paas/v4");
+        JsonNode request = objectMapper.readTree("""
+            {
+              "model": "glm-5.4",
+              "messages": [{"role": "user", "content": "hi"}]
+            }
+            """);
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+            MockServerHttpRequest.post("/v1/chat/completions")
+        );
+
+        when(apiKeyService.authenticate(exchange))
+            .thenReturn(Mono.just(new ApiKeyPrincipal("key-1", "test", null, BigDecimal.ZERO)));
+        when(rateLimiterService.check("key-1"))
+            .thenReturn(new RateLimiterService.RateLimitResult(true, 0, 0, 0));
+        when(modelMappingService.apply("glm-5.4", "key-1")).thenReturn("glm-5.4");
+        when(accountPoolService.selectOpenAiCompatibleAccountForPool(
+            eq("key-1"),
+            any(AccountPoolRequestContext.class)
+        )).thenReturn(Mono.just(account));
+        when(openAiUpstreamClient.complete(eq(account), eq(billingRequest(request, false)), eq("glm-4.5")))
+            .thenReturn(Mono.just(new PlatformCompletionResult("OK", new PlatformUsage(1, 1, BigDecimal.ZERO, 0, 0, 0))));
+        when(accountPoolService.recordSuccess(eq("glm-main"), eq(2L), any(AccountPoolRequestContext.class)))
+            .thenReturn(Mono.empty());
+        when(apiKeyService.accountUsage(any(ApiKeyPrincipal.class), anyString(), eq(credits("2")), eq(1L), eq(1L)))
+            .thenReturn(Mono.empty());
+        when(statsService.log(any())).thenReturn(Mono.empty());
+
+        proxyFacade(
+            apiKeyService,
+            accountPoolService,
+            modelCatalog,
+            modelMappingService,
+            rateLimiterService,
+            kiroUpstreamClient,
+            openAiUpstreamClient,
+            statsService
+        ).chat(request, exchange).block();
+
+        ArgumentCaptor<AccountPoolRequestContext> poolContext = ArgumentCaptor.forClass(AccountPoolRequestContext.class);
+        verify(accountPoolService).selectOpenAiCompatibleAccountForPool(eq("key-1"), poolContext.capture());
+        assertThat(poolContext.getValue().providerHint()).isEqualTo(AccountPlatforms.OPENAI_COMPATIBLE_PROVIDER);
+        assertThat(poolContext.getValue().catalogVendor()).isEqualTo("GLM");
+        verify(openAiUpstreamClient).complete(eq(account), eq(billingRequest(request, false)), eq("glm-4.5"));
+        verify(kiroUpstreamClient, never()).complete(any(), any(), any());
+    }
+
+    @Test
+    void customVendorModelWithDeepSeekPrefixRoutesToCustomVendorInsteadOfOfficialDeepSeek() throws Exception {
+        ApiKeyService apiKeyService = mock(ApiKeyService.class);
+        AccountPoolService accountPoolService = mock(AccountPoolService.class);
+        ModelMappingService modelMappingService = mock(ModelMappingService.class);
+        RateLimiterService rateLimiterService = mock(RateLimiterService.class);
+        KiroUpstreamClient kiroUpstreamClient = mock(KiroUpstreamClient.class);
+        OpenAiUpstreamClient openAiUpstreamClient = mock(OpenAiUpstreamClient.class);
+        StatsService statsService = mock(StatsService.class);
+        DefaultModelCatalogProvider modelCatalog = new DefaultModelCatalogProvider();
+        modelCatalog.applyCustomizations(List.of(new tech.starryapi.model.ModelCatalogCustomization(
+            "deepseek-r1-custom",
+            "DeepSeek R1 Custom",
+            null,
+            "SiliconFlow",
+            "DeepSeek",
+            "Pro/deepseek-ai/DeepSeek-R1",
+            "OPENAI_CHAT_COMPLETIONS",
+            "/v1/chat/completions",
+            128000,
+            null,
+            true,
+            "#4D6BFE"
+        )));
+        ProxyAccountEntity account = openAiAccount("sf-main");
+        account.setProvider("SiliconFlow");
+        account.setBaseUrl("https://api.siliconflow.cn/v1");
+        JsonNode request = objectMapper.readTree("""
+            {
+              "model": "deepseek-r1-custom",
+              "messages": [{"role": "user", "content": "hi"}]
+            }
+            """);
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+            MockServerHttpRequest.post("/v1/chat/completions")
+        );
+
+        when(apiKeyService.authenticate(exchange))
+            .thenReturn(Mono.just(new ApiKeyPrincipal("key-1", "test", null, BigDecimal.ZERO)));
+        when(rateLimiterService.check("key-1"))
+            .thenReturn(new RateLimiterService.RateLimitResult(true, 0, 0, 0));
+        when(modelMappingService.apply("deepseek-r1-custom", "key-1")).thenReturn("deepseek-r1-custom");
+        when(accountPoolService.selectOpenAiCompatibleAccountForPool(
+            eq("key-1"),
+            any(AccountPoolRequestContext.class)
+        )).thenReturn(Mono.just(account));
+        when(openAiUpstreamClient.complete(eq(account), eq(billingRequest(request, false)), eq("Pro/deepseek-ai/DeepSeek-R1")))
+            .thenReturn(Mono.just(new PlatformCompletionResult("OK", new PlatformUsage(1, 1, BigDecimal.ZERO, 0, 0, 0))));
+        when(accountPoolService.recordSuccess(eq("sf-main"), eq(2L), any(AccountPoolRequestContext.class)))
+            .thenReturn(Mono.empty());
+        when(apiKeyService.accountUsage(any(ApiKeyPrincipal.class), anyString(), eq(credits("2")), eq(1L), eq(1L)))
+            .thenReturn(Mono.empty());
+        when(statsService.log(any())).thenReturn(Mono.empty());
+
+        proxyFacade(
+            apiKeyService,
+            accountPoolService,
+            modelCatalog,
+            modelMappingService,
+            rateLimiterService,
+            kiroUpstreamClient,
+            openAiUpstreamClient,
+            statsService
+        ).chat(request, exchange).block();
+
+        ArgumentCaptor<AccountPoolRequestContext> poolContext = ArgumentCaptor.forClass(AccountPoolRequestContext.class);
+        verify(accountPoolService).selectOpenAiCompatibleAccountForPool(eq("key-1"), poolContext.capture());
+        assertThat(poolContext.getValue().catalogVendor()).isEqualTo("SiliconFlow");
+        verify(accountPoolService, never()).selectDeepSeekOpenAiAccountForPool(anyString(), any());
+        verify(openAiUpstreamClient).complete(eq(account), eq(billingRequest(request, false)), eq("Pro/deepseek-ai/DeepSeek-R1"));
+    }
+
+    @Test
+    void adminAddedModelUnderDefaultDeepSeekVendorRoutesToDeepSeekPool() throws Exception {
+        ApiKeyService apiKeyService = mock(ApiKeyService.class);
+        AccountPoolService accountPoolService = mock(AccountPoolService.class);
+        ModelMappingService modelMappingService = mock(ModelMappingService.class);
+        RateLimiterService rateLimiterService = mock(RateLimiterService.class);
+        KiroUpstreamClient kiroUpstreamClient = mock(KiroUpstreamClient.class);
+        OpenAiUpstreamClient openAiUpstreamClient = mock(OpenAiUpstreamClient.class);
+        StatsService statsService = mock(StatsService.class);
+        DefaultModelCatalogProvider modelCatalog = new DefaultModelCatalogProvider();
+        modelCatalog.applyCustomizations(List.of(new tech.starryapi.model.ModelCatalogCustomization(
+            "ds-custom-v4",
+            "DS Custom V4",
+            null,
+            "DeepSeek",
+            "DeepSeek V4",
+            "ds-custom-v4",
+            "OPENAI_CHAT_COMPLETIONS",
+            "/v1/chat/completions",
+            128000,
+            null,
+            true,
+            null
+        )));
+        ProxyAccountEntity account = deepSeekAccount();
+        JsonNode request = objectMapper.readTree("""
+            {
+              "model": "ds-custom-v4",
+              "messages": [{"role": "user", "content": "hi"}]
+            }
+            """);
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+            MockServerHttpRequest.post("/v1/chat/completions")
+        );
+
+        when(apiKeyService.authenticate(exchange))
+            .thenReturn(Mono.just(new ApiKeyPrincipal("key-1", "test", null, BigDecimal.ZERO)));
+        when(rateLimiterService.check("key-1"))
+            .thenReturn(new RateLimiterService.RateLimitResult(true, 0, 0, 0));
+        when(modelMappingService.apply("ds-custom-v4", "key-1")).thenReturn("ds-custom-v4");
+        when(accountPoolService.selectDeepSeekOpenAiAccountForPool(
+            eq("key-1"),
+            any(AccountPoolRequestContext.class)
+        )).thenReturn(Mono.just(account));
+        when(openAiUpstreamClient.complete(eq(account), any(JsonNode.class), eq("ds-custom-v4")))
+            .thenReturn(Mono.just(new PlatformCompletionResult("OK", new PlatformUsage(1, 1, BigDecimal.ZERO, 0, 0, 0))));
+        when(accountPoolService.recordSuccess(eq("deepseek-main"), eq(2L), any(AccountPoolRequestContext.class)))
+            .thenReturn(Mono.empty());
+        when(apiKeyService.accountUsage(any(ApiKeyPrincipal.class), anyString(), eq(credits("2")), eq(1L), eq(1L)))
+            .thenReturn(Mono.empty());
+        when(statsService.log(any())).thenReturn(Mono.empty());
+
+        proxyFacade(
+            apiKeyService,
+            accountPoolService,
+            modelCatalog,
+            modelMappingService,
+            rateLimiterService,
+            kiroUpstreamClient,
+            openAiUpstreamClient,
+            statsService
+        ).chat(request, exchange).block();
+
+        verify(accountPoolService).selectDeepSeekOpenAiAccountForPool(eq("key-1"), any(AccountPoolRequestContext.class));
+        verify(openAiUpstreamClient).complete(eq(account), any(JsonNode.class), eq("ds-custom-v4"));
+        verify(kiroUpstreamClient, never()).complete(any(), any(), any());
+    }
+
     private BigDecimal credits(String value) {
         return new BigDecimal(value).setScale(6);
     }

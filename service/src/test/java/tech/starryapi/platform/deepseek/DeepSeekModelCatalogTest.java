@@ -51,6 +51,8 @@ class DeepSeekModelCatalogTest {
         assertThat(DeepSeekModelCatalog.canonicalModelId("openai-compatible/deepseek-v4-flash"))
             .isEqualTo("deepseek-v4-flash");
         assertThat(DeepSeekModelCatalog.supportsResponses("deepseek/deepseek-v4-flash")).isTrue();
+        assertThat(DeepSeekModelCatalog.supportsResponses("deepseek-v4.1-flash")).isTrue();
+        assertThat(DeepSeekModelCatalog.supportsResponses("deepseek-flash")).isTrue();
         assertThat(DeepSeekModelCatalog.supportsResponses("deepseek-v4-pro")).isFalse();
     }
 }

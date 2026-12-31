@@ -1455,6 +1455,164 @@ class OpenAiUpstreamClientTest {
         }
     }
 
+    @Test
+    void customVendorAccountSendsModelIdVerbatimWithoutOpenAiPrefixOnChatAndResponses() throws Exception {
+        List<String> requestedModels = new ArrayList<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/v1/chat/completions", exchange -> {
+            JsonNode body = objectMapper.readTree(exchange.getRequestBody().readAllBytes());
+            requestedModels.add("chat:" + body.path("model").asString(""));
+            byte[] response = """
+                {"choices":[{"message":{"content":"OK"}}],"usage":{"prompt_tokens":1,"completion_tokens":1}}
+                """.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set(HttpHeaders.CONTENT_TYPE, "application/json");
+            exchange.sendResponseHeaders(200, response.length);
+            exchange.getResponseBody().write(response);
+            exchange.close();
+        });
+        server.createContext("/v1/responses", exchange -> {
+            JsonNode body = objectMapper.readTree(exchange.getRequestBody().readAllBytes());
+            requestedModels.add("responses:" + body.path("model").asString(""));
+            byte[] response = """
+                {"output_text":"OK","usage":{"input_tokens":1,"output_tokens":1}}
+                """.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set(HttpHeaders.CONTENT_TYPE, "application/json");
+            exchange.sendResponseHeaders(200, response.length);
+            exchange.getResponseBody().write(response);
+            exchange.close();
+        });
+        server.start();
+
+        try {
+            OpenAiUpstreamClient client = new OpenAiUpstreamClient(
+                objectMapper,
+                ProductionWebClients.builder().build(),
+                mock(AccountTokenRefreshService.class)
+            );
+            String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
+            ProxyAccountEntity glmAccount = openAiAccount(baseUrl);
+            glmAccount.setProvider("GLM");
+            ProxyAccountEntity qwenAccount = openAiAccount(baseUrl);
+            qwenAccount.setProvider("SiliconFlow");
+
+            client.complete(
+                glmAccount,
+                objectMapper.readTree("{\"model\":\"glm-5.4\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}"),
+                "glm-5.4"
+            ).block();
+            client.completeResponses(
+                glmAccount,
+                objectMapper.readTree("{\"model\":\"glm-5.4\",\"input\":\"hi\"}"),
+                "glm-5.4"
+            ).block();
+            client.complete(
+                qwenAccount,
+                objectMapper.readTree("{\"model\":\"Qwen/Qwen3-235B\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}"),
+                "Qwen/Qwen3-235B"
+            ).block();
+
+            assertThat(requestedModels).containsExactly(
+                "chat:glm-5.4",
+                "responses:glm-5.4",
+                "chat:Qwen/Qwen3-235B"
+            );
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void genericOpenAiCompatibleAccountDoesNotPrefixNonOpenAiModels() throws Exception {
+        List<String> requestedModels = new ArrayList<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/v1/chat/completions", exchange -> {
+            JsonNode body = objectMapper.readTree(exchange.getRequestBody().readAllBytes());
+            requestedModels.add(body.path("model").asString(""));
+            byte[] response = """
+                {"choices":[{"message":{"content":"OK"}}],"usage":{"prompt_tokens":1,"completion_tokens":1}}
+                """.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set(HttpHeaders.CONTENT_TYPE, "application/json");
+            exchange.sendResponseHeaders(200, response.length);
+            exchange.getResponseBody().write(response);
+            exchange.close();
+        });
+        server.start();
+
+        try {
+            OpenAiUpstreamClient client = new OpenAiUpstreamClient(
+                objectMapper,
+                ProductionWebClients.builder().build(),
+                mock(AccountTokenRefreshService.class)
+            );
+            ProxyAccountEntity account = openAiCompatibleAccount("http://127.0.0.1:" + server.getAddress().getPort());
+
+            client.complete(
+                account,
+                objectMapper.readTree("{\"model\":\"glm-5.4\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}"),
+                "glm-5.4"
+            ).block();
+            client.complete(
+                account,
+                objectMapper.readTree("{\"model\":\"MiniMax-M2.5\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}"),
+                "MiniMax-M2.5"
+            ).block();
+
+            assertThat(requestedModels).containsExactly("glm-5.4", "MiniMax-M2.5");
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void openAiCompatibleChatRetriesUnprefixedOpenAiModelOnLocalizedModelNotFoundError() throws Exception {
+        List<String> requestedModels = new ArrayList<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/v1/chat/completions", exchange -> {
+            JsonNode body = objectMapper.readTree(exchange.getRequestBody().readAllBytes());
+            String model = body.path("model").asString("");
+            requestedModels.add(model);
+            if (requestedModels.size() == 1) {
+                byte[] response = """
+                    {"error":{"code":"1211","message":"模型不存在，请检查模型代码。"}}
+                    """.getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().set(HttpHeaders.CONTENT_TYPE, "application/json");
+                exchange.sendResponseHeaders(400, response.length);
+                exchange.getResponseBody().write(response);
+                exchange.close();
+                return;
+            }
+            byte[] response = """
+                {"choices":[{"message":{"content":"OK"}}],"usage":{"prompt_tokens":1,"completion_tokens":1}}
+                """.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set(HttpHeaders.CONTENT_TYPE, "application/json");
+            exchange.sendResponseHeaders(200, response.length);
+            exchange.getResponseBody().write(response);
+            exchange.close();
+        });
+        server.start();
+
+        try {
+            OpenAiUpstreamClient client = new OpenAiUpstreamClient(
+                objectMapper,
+                ProductionWebClients.builder().build(),
+                mock(AccountTokenRefreshService.class)
+            );
+            ProxyAccountEntity account = openAiCompatibleAccount("http://127.0.0.1:" + server.getAddress().getPort());
+
+            PlatformCompletionResult result = client.complete(
+                account,
+                objectMapper.readTree("{\"model\":\"gpt-5.4\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}"),
+                "gpt-5.4"
+            ).block();
+
+            assertThat(result).isNotNull();
+            assertThat(result.content()).isEqualTo("OK");
+            assertThat(requestedModels).containsExactly("openai/gpt-5.4", "gpt-5.4");
+        } finally {
+            server.stop(0);
+        }
+    }
+
     private ProxyAccountEntity codexAccount(String baseUrl) {
         ProxyAccountEntity account = new ProxyAccountEntity();
         account.setProvider(AccountPlatforms.OPENAI_PROVIDER);
