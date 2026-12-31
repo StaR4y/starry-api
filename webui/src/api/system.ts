@@ -14,6 +14,7 @@ export const systemApi = {
     );
   },
   modelRanking: modelRankingApi.public,
+  modelRankingRadar: modelRankingApi.radar,
   async health(): Promise<HealthInfo> {
     const { data } = await http.get<HealthInfo>('/health');
     return data;

@@ -125,7 +125,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'model-ranking',
         name: 'model-ranking',
-        redirect: { name: 'model-ranking-frontierbench' },
+        redirect: { name: 'model-ranking-radar' },
         meta: { title: '模型天梯', menuName: 'model-ranking' },
       },
       {
@@ -134,6 +134,13 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/model-ranking/ModelRankingView.vue'),
         props: { benchmark: 'programbench' },
         meta: { title: 'ProgramBench 天梯', menuName: 'model-ranking' },
+      },
+      {
+        path: 'model-ranking/radar',
+        name: 'model-ranking-radar',
+        component: () => import('@/views/model-ranking/ModelRankingView.vue'),
+        props: { benchmark: 'radar' },
+        meta: { title: '模型六维图', menuName: 'model-ranking' },
       },
       {
         path: 'model-ranking/frontierbench',

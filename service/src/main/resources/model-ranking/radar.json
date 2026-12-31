@@ -1,0 +1,5678 @@
+{
+  "benchmark": "radar",
+  "title": "AIHOT 大模型综合榜",
+  "sourceUrl": "https://aihot.news/leaderboard",
+  "fetchedAt": null,
+  "dimensions": [
+    {
+      "key": "coding",
+      "label": "编程能力",
+      "description": "AIHOT 编程榜（权重 38%）",
+      "cohortAverage": 70.2,
+      "scoredCount": 39
+    },
+    {
+      "key": "reasoning",
+      "label": "科研推理",
+      "description": "AIHOT 科研榜（权重 19%）",
+      "cohortAverage": 68.8,
+      "scoredCount": 39
+    },
+    {
+      "key": "professional",
+      "label": "专业办公",
+      "description": "AIHOT 专业办公榜（权重 19%）",
+      "cohortAverage": 68.6,
+      "scoredCount": 39
+    },
+    {
+      "key": "knowledge",
+      "label": "知识问答",
+      "description": "AIHOT 知识问答榜（权重 14%）",
+      "cohortAverage": 69.7,
+      "scoredCount": 39
+    },
+    {
+      "key": "value",
+      "label": "性价比",
+      "description": "AIHOT 综合能力 × 官方报价指数",
+      "cohortAverage": 55.9,
+      "scoredCount": 39
+    },
+    {
+      "key": "price",
+      "label": "价格优势",
+      "description": "AIHOT 官方输入/输出综合单价指数",
+      "cohortAverage": 56.9,
+      "scoredCount": 39
+    }
+  ],
+  "models": [
+    {
+      "rank": 1,
+      "id": "claude-opus-5-6",
+      "model": "Claude Opus 5.6",
+      "organization": "Anthropic",
+      "eci": 79.1,
+      "eciCiLow": null,
+      "eciCiHigh": null,
+      "sixDimAverage": 79.0,
+      "sixDimRank": 1,
+      "releaseDate": "2026-12-21",
+      "accessibility": "Closed weights",
+      "benchmarkCount": 34,
+      "testedDimensions": 6,
+      "dimensions": [
+        {
+          "key": "coding",
+          "score": 80.2,
+          "rank": 1,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 80.2
+            },
+            {
+              "name": "实测项数",
+              "score": 9
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "reasoning",
+          "score": 76.8,
+          "rank": 3,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 76.8
+            },
+            {
+              "name": "实测项数",
+              "score": 8
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 75.0
+            }
+          ]
+        },
+        {
+          "key": "professional",
+          "score": 74.6,
+          "rank": 2,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 74.6
+            },
+            {
+              "name": "实测项数",
+              "score": 10
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "knowledge",
+          "score": 84.4,
+          "rank": 1,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 84.4
+            },
+            {
+              "name": "实测项数",
+              "score": 5
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "value",
+          "score": 63.1,
+          "rank": 8,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "性价比指数",
+              "score": 63.1
+            },
+            {
+              "name": "AIHOT 综合分",
+              "score": 79.1
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 8.0
+            }
+          ]
+        },
+        {
+          "key": "price",
+          "score": 40.5,
+          "rank": 28,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "输入单价 ($/M)",
+              "score": 4.0
+            },
+            {
+              "name": "输出单价 ($/M)",
+              "score": 20.0
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 8.0
+            }
+          ]
+        }
+      ],
+      "inputPricePerMTok": 4.0,
+      "outputPricePerMTok": 20.0,
+      "blendedPricePerMTok": 8.0,
+      "priceIndex": 40.5,
+      "priceRank": 28,
+      "valueIndex": 63.1,
+      "valueRank": 8
+    },
+    {
+      "rank": 2,
+      "id": "gpt-6-3-astra",
+      "model": "GPT-6.3 Astra",
+      "organization": "OpenAI",
+      "eci": 77.7,
+      "eciCiLow": null,
+      "eciCiHigh": null,
+      "sixDimAverage": 76.9,
+      "sixDimRank": 3,
+      "releaseDate": "2026-12-11",
+      "accessibility": "Closed weights",
+      "benchmarkCount": 35,
+      "testedDimensions": 6,
+      "dimensions": [
+        {
+          "key": "coding",
+          "score": 78.5,
+          "rank": 3,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 78.5
+            },
+            {
+              "name": "实测项数",
+              "score": 10
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "reasoning",
+          "score": 77.7,
+          "rank": 1,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 77.7
+            },
+            {
+              "name": "实测项数",
+              "score": 9
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 87.5
+            }
+          ]
+        },
+        {
+          "key": "professional",
+          "score": 73.2,
+          "rank": 3,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 73.2
+            },
+            {
+              "name": "实测项数",
+              "score": 9
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "knowledge",
+          "score": 78.1,
+          "rank": 5,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 78.1
+            },
+            {
+              "name": "实测项数",
+              "score": 5
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "value",
+          "score": 56.2,
+          "rank": 18,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "性价比指数",
+              "score": 56.2
+            },
+            {
+              "name": "AIHOT 综合分",
+              "score": 77.7
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 16.0
+            }
+          ]
+        },
+        {
+          "key": "price",
+          "score": 29.7,
+          "rank": 35,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "输入单价 ($/M)",
+              "score": 8.0
+            },
+            {
+              "name": "输出单价 ($/M)",
+              "score": 40.0
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 16.0
+            }
+          ]
+        }
+      ],
+      "inputPricePerMTok": 8.0,
+      "outputPricePerMTok": 40.0,
+      "blendedPricePerMTok": 16.0,
+      "priceIndex": 29.7,
+      "priceRank": 35,
+      "valueIndex": 56.2,
+      "valueRank": 18
+    },
+    {
+      "rank": 3,
+      "id": "claude-fable-5-2",
+      "model": "Claude Fable 5.2",
+      "organization": "Anthropic",
+      "eci": 77.6,
+      "eciCiLow": null,
+      "eciCiHigh": null,
+      "sixDimAverage": 77.4,
+      "sixDimRank": 2,
+      "releaseDate": "2026-11-09",
+      "accessibility": "Closed weights",
+      "benchmarkCount": 38,
+      "testedDimensions": 6,
+      "dimensions": [
+        {
+          "key": "coding",
+          "score": 79.5,
+          "rank": 2,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 79.5
+            },
+            {
+              "name": "实测项数",
+              "score": 11
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "reasoning",
+          "score": 77.1,
+          "rank": 2,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 77.1
+            },
+            {
+              "name": "实测项数",
+              "score": 9
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 87.5
+            }
+          ]
+        },
+        {
+          "key": "professional",
+          "score": 72.2,
+          "rank": 7,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 72.2
+            },
+            {
+              "name": "实测项数",
+              "score": 11
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "knowledge",
+          "score": 81.0,
+          "rank": 2,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 81.0
+            },
+            {
+              "name": "实测项数",
+              "score": 5
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "value",
+          "score": 56.0,
+          "rank": 19,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "性价比指数",
+              "score": 56.0
+            },
+            {
+              "name": "AIHOT 综合分",
+              "score": 77.6
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 16.0
+            }
+          ]
+        },
+        {
+          "key": "price",
+          "score": 29.7,
+          "rank": 35,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "输入单价 ($/M)",
+              "score": 8.0
+            },
+            {
+              "name": "输出单价 ($/M)",
+              "score": 40.0
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 16.0
+            }
+          ]
+        }
+      ],
+      "inputPricePerMTok": 8.0,
+      "outputPricePerMTok": 40.0,
+      "blendedPricePerMTok": 16.0,
+      "priceIndex": 29.7,
+      "priceRank": 35,
+      "valueIndex": 56.0,
+      "valueRank": 19
+    },
+    {
+      "rank": 4,
+      "id": "gemini-4-neon",
+      "model": "Gemini 4 Neon",
+      "organization": "Google",
+      "eci": 75.6,
+      "eciCiLow": null,
+      "eciCiHigh": null,
+      "sixDimAverage": 75.9,
+      "sixDimRank": 4,
+      "releaseDate": "2026-11-18",
+      "accessibility": "Closed weights",
+      "benchmarkCount": 36,
+      "testedDimensions": 6,
+      "dimensions": [
+        {
+          "key": "coding",
+          "score": 75.4,
+          "rank": 6,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 75.4
+            },
+            {
+              "name": "实测项数",
+              "score": 10
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "reasoning",
+          "score": 74.4,
+          "rank": 7,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 74.4
+            },
+            {
+              "name": "实测项数",
+              "score": 9
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 87.5
+            }
+          ]
+        },
+        {
+          "key": "professional",
+          "score": 75.1,
+          "rank": 1,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 75.1
+            },
+            {
+              "name": "实测项数",
+              "score": 10
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "knowledge",
+          "score": 78.8,
+          "rank": 3,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 78.8
+            },
+            {
+              "name": "实测项数",
+              "score": 5
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "value",
+          "score": 59.8,
+          "rank": 11,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "性价比指数",
+              "score": 59.8
+            },
+            {
+              "name": "AIHOT 综合分",
+              "score": 75.6
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 6.0
+            }
+          ]
+        },
+        {
+          "key": "price",
+          "score": 45.0,
+          "rank": 27,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "输入单价 ($/M)",
+              "score": 3.0
+            },
+            {
+              "name": "输出单价 ($/M)",
+              "score": 15.0
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 6.0
+            }
+          ]
+        }
+      ],
+      "inputPricePerMTok": 3.0,
+      "outputPricePerMTok": 15.0,
+      "blendedPricePerMTok": 6.0,
+      "priceIndex": 45.0,
+      "priceRank": 27,
+      "valueIndex": 59.8,
+      "valueRank": 11
+    },
+    {
+      "rank": 5,
+      "id": "claude-sonnet-5-6",
+      "model": "Claude Sonnet 5.6",
+      "organization": "Anthropic",
+      "eci": 75.5,
+      "eciCiLow": null,
+      "eciCiHigh": null,
+      "sixDimAverage": 75.3,
+      "sixDimRank": 5,
+      "releaseDate": "2026-12-21",
+      "accessibility": "Closed weights",
+      "benchmarkCount": 33,
+      "testedDimensions": 6,
+      "dimensions": [
+        {
+          "key": "coding",
+          "score": 78.1,
+          "rank": 4,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 78.1
+            },
+            {
+              "name": "实测项数",
+              "score": 9
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "reasoning",
+          "score": 74.1,
+          "rank": 8,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 74.1
+            },
+            {
+              "name": "实测项数",
+              "score": 8
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 75.0
+            }
+          ]
+        },
+        {
+          "key": "professional",
+          "score": 70.4,
+          "rank": 12,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 70.4
+            },
+            {
+              "name": "实测项数",
+              "score": 10
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "knowledge",
+          "score": 78.7,
+          "rank": 4,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 78.7
+            },
+            {
+              "name": "实测项数",
+              "score": 5
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "value",
+          "score": 62.5,
+          "rank": 9,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "性价比指数",
+              "score": 62.5
+            },
+            {
+              "name": "AIHOT 综合分",
+              "score": 75.5
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 4.0
+            }
+          ]
+        },
+        {
+          "key": "price",
+          "score": 51.3,
+          "rank": 21,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "输入单价 ($/M)",
+              "score": 2.0
+            },
+            {
+              "name": "输出单价 ($/M)",
+              "score": 10.0
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 4.0
+            }
+          ]
+        }
+      ],
+      "inputPricePerMTok": 2.0,
+      "outputPricePerMTok": 10.0,
+      "blendedPricePerMTok": 4.0,
+      "priceIndex": 51.3,
+      "priceRank": 21,
+      "valueIndex": 62.5,
+      "valueRank": 9
+    },
+    {
+      "rank": 6,
+      "id": "gemini-4-carbon",
+      "model": "Gemini 4 Carbon",
+      "organization": "Google",
+      "eci": 74.7,
+      "eciCiLow": null,
+      "eciCiHigh": null,
+      "sixDimAverage": 74.5,
+      "sixDimRank": 6,
+      "releaseDate": "2026-10-28",
+      "accessibility": "Closed weights",
+      "benchmarkCount": 34,
+      "testedDimensions": 6,
+      "dimensions": [
+        {
+          "key": "coding",
+          "score": 75.1,
+          "rank": 7,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 75.1
+            },
+            {
+              "name": "实测项数",
+              "score": 9
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 80.0
+            }
+          ]
+        },
+        {
+          "key": "reasoning",
+          "score": 74.8,
+          "rank": 5,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 74.8
+            },
+            {
+              "name": "实测项数",
+              "score": 7
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 62.5
+            }
+          ]
+        },
+        {
+          "key": "professional",
+          "score": 73.1,
+          "rank": 4,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 73.1
+            },
+            {
+              "name": "实测项数",
+              "score": 11
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "knowledge",
+          "score": 75.1,
+          "rank": 6,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 75.1
+            },
+            {
+              "name": "实测项数",
+              "score": 5
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "value",
+          "score": 56.5,
+          "rank": 17,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "性价比指数",
+              "score": 56.5
+            },
+            {
+              "name": "AIHOT 综合分",
+              "score": 74.7
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 8.0
+            }
+          ]
+        },
+        {
+          "key": "price",
+          "score": 40.5,
+          "rank": 28,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "输入单价 ($/M)",
+              "score": 4.0
+            },
+            {
+              "name": "输出单价 ($/M)",
+              "score": 20.0
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 8.0
+            }
+          ]
+        }
+      ],
+      "inputPricePerMTok": 4.0,
+      "outputPricePerMTok": 20.0,
+      "blendedPricePerMTok": 8.0,
+      "priceIndex": 40.5,
+      "priceRank": 28,
+      "valueIndex": 56.5,
+      "valueRank": 17
+    },
+    {
+      "rank": 7,
+      "id": "claude-opus-5-5",
+      "model": "Claude Opus 5.5",
+      "organization": "Anthropic",
+      "eci": 74.2,
+      "eciCiLow": null,
+      "eciCiHigh": null,
+      "sixDimAverage": 73.4,
+      "sixDimRank": 8,
+      "releaseDate": "2026-09-22",
+      "accessibility": "Closed weights",
+      "benchmarkCount": 42,
+      "testedDimensions": 6,
+      "dimensions": [
+        {
+          "key": "coding",
+          "score": 76.6,
+          "rank": 5,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 76.6
+            },
+            {
+              "name": "实测项数",
+              "score": 11
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "reasoning",
+          "score": 72.5,
+          "rank": 12,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 72.5
+            },
+            {
+              "name": "实测项数",
+              "score": 12
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "professional",
+          "score": 71.1,
+          "rank": 10,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 71.1
+            },
+            {
+              "name": "实测项数",
+              "score": 11
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "knowledge",
+          "score": 73.2,
+          "rank": 11,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 73.2
+            },
+            {
+              "name": "实测项数",
+              "score": 6
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "value",
+          "score": 55.7,
+          "rank": 21,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "性价比指数",
+              "score": 55.7
+            },
+            {
+              "name": "AIHOT 综合分",
+              "score": 74.2
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 8.0
+            }
+          ]
+        },
+        {
+          "key": "price",
+          "score": 40.5,
+          "rank": 28,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "输入单价 ($/M)",
+              "score": 4.0
+            },
+            {
+              "name": "输出单价 ($/M)",
+              "score": 20.0
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 8.0
+            }
+          ]
+        }
+      ],
+      "inputPricePerMTok": 4.0,
+      "outputPricePerMTok": 20.0,
+      "blendedPricePerMTok": 8.0,
+      "priceIndex": 40.5,
+      "priceRank": 28,
+      "valueIndex": 55.7,
+      "valueRank": 21
+    },
+    {
+      "rank": 8,
+      "id": "gemini-helium",
+      "model": "Gemini Helium",
+      "organization": "Google",
+      "eci": 73.6,
+      "eciCiLow": null,
+      "eciCiHigh": null,
+      "sixDimAverage": 73.8,
+      "sixDimRank": 7,
+      "releaseDate": "2026-12-18",
+      "accessibility": "Closed weights",
+      "benchmarkCount": 26,
+      "testedDimensions": 6,
+      "dimensions": [
+        {
+          "key": "coding",
+          "score": 73.5,
+          "rank": 10,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 73.5
+            },
+            {
+              "name": "实测项数",
+              "score": 7
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 80.0
+            }
+          ]
+        },
+        {
+          "key": "reasoning",
+          "score": 73.9,
+          "rank": 9,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 73.9
+            },
+            {
+              "name": "实测项数",
+              "score": 6
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 62.5
+            }
+          ]
+        },
+        {
+          "key": "professional",
+          "score": 72.7,
+          "rank": 5,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 72.7
+            },
+            {
+              "name": "实测项数",
+              "score": 8
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "knowledge",
+          "score": 75.1,
+          "rank": 6,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 75.1
+            },
+            {
+              "name": "实测项数",
+              "score": 3
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 50.0
+            }
+          ]
+        },
+        {
+          "key": "value",
+          "score": 61.7,
+          "rank": 10,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "性价比指数",
+              "score": 61.7
+            },
+            {
+              "name": "AIHOT 综合分",
+              "score": 73.6
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 3.0
+            }
+          ]
+        },
+        {
+          "key": "price",
+          "score": 55.8,
+          "rank": 18,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "输入单价 ($/M)",
+              "score": 1.5
+            },
+            {
+              "name": "输出单价 ($/M)",
+              "score": 7.5
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 3.0
+            }
+          ]
+        }
+      ],
+      "inputPricePerMTok": 1.5,
+      "outputPricePerMTok": 7.5,
+      "blendedPricePerMTok": 3.0,
+      "priceIndex": 55.8,
+      "priceRank": 18,
+      "valueIndex": 61.7,
+      "valueRank": 10
+    },
+    {
+      "rank": 9,
+      "id": "gpt-6-2-astra",
+      "model": "GPT-6.2 Astra",
+      "organization": "OpenAI",
+      "eci": 73.0,
+      "eciCiLow": null,
+      "eciCiHigh": null,
+      "sixDimAverage": 73.1,
+      "sixDimRank": 9,
+      "releaseDate": "2026-11-17",
+      "accessibility": "Closed weights",
+      "benchmarkCount": 36,
+      "testedDimensions": 6,
+      "dimensions": [
+        {
+          "key": "coding",
+          "score": 73.7,
+          "rank": 9,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 73.7
+            },
+            {
+              "name": "实测项数",
+              "score": 8
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 80.0
+            }
+          ]
+        },
+        {
+          "key": "reasoning",
+          "score": 74.9,
+          "rank": 4,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 74.9
+            },
+            {
+              "name": "实测项数",
+              "score": 10
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "professional",
+          "score": 68.7,
+          "rank": 19,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 68.7
+            },
+            {
+              "name": "实测项数",
+              "score": 10
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 85.7
+            }
+          ]
+        },
+        {
+          "key": "knowledge",
+          "score": 75.0,
+          "rank": 8,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 75.0
+            },
+            {
+              "name": "实测项数",
+              "score": 6
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "value",
+          "score": 49.0,
+          "rank": 30,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "性价比指数",
+              "score": 49.0
+            },
+            {
+              "name": "AIHOT 综合分",
+              "score": 73.0
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 16.0
+            }
+          ]
+        },
+        {
+          "key": "price",
+          "score": 29.7,
+          "rank": 35,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "输入单价 ($/M)",
+              "score": 8.0
+            },
+            {
+              "name": "输出单价 ($/M)",
+              "score": 40.0
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 16.0
+            }
+          ]
+        }
+      ],
+      "inputPricePerMTok": 8.0,
+      "outputPricePerMTok": 40.0,
+      "blendedPricePerMTok": 16.0,
+      "priceIndex": 29.7,
+      "priceRank": 35,
+      "valueIndex": 49.0,
+      "valueRank": 30
+    },
+    {
+      "rank": 10,
+      "id": "claude-fable-5-1",
+      "model": "Claude Fable 5.1",
+      "organization": "Anthropic",
+      "eci": 72.0,
+      "eciCiLow": null,
+      "eciCiHigh": null,
+      "sixDimAverage": 71.6,
+      "sixDimRank": 12,
+      "releaseDate": "2026-09-01",
+      "accessibility": "Closed weights",
+      "benchmarkCount": 28,
+      "testedDimensions": 6,
+      "dimensions": [
+        {
+          "key": "coding",
+          "score": 73.0,
+          "rank": 12,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 73.0
+            },
+            {
+              "name": "实测项数",
+              "score": 8
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 80.0
+            }
+          ]
+        },
+        {
+          "key": "reasoning",
+          "score": 71.0,
+          "rank": 16,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 71.0
+            },
+            {
+              "name": "实测项数",
+              "score": 7
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 62.5
+            }
+          ]
+        },
+        {
+          "key": "professional",
+          "score": 72.4,
+          "rank": 6,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 72.4
+            },
+            {
+              "name": "实测项数",
+              "score": 6
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 57.1
+            }
+          ]
+        },
+        {
+          "key": "knowledge",
+          "score": 70.1,
+          "rank": 15,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 70.1
+            },
+            {
+              "name": "实测项数",
+              "score": 5
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "value",
+          "score": 45.9,
+          "rank": 36,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "性价比指数",
+              "score": 45.9
+            },
+            {
+              "name": "AIHOT 综合分",
+              "score": 72.0
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 20.0
+            }
+          ]
+        },
+        {
+          "key": "price",
+          "score": 26.2,
+          "rank": 38,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "输入单价 ($/M)",
+              "score": 10.0
+            },
+            {
+              "name": "输出单价 ($/M)",
+              "score": 50.0
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 20.0
+            }
+          ]
+        }
+      ],
+      "inputPricePerMTok": 10.0,
+      "outputPricePerMTok": 50.0,
+      "blendedPricePerMTok": 20.0,
+      "priceIndex": 26.2,
+      "priceRank": 38,
+      "valueIndex": 45.9,
+      "valueRank": 36
+    },
+    {
+      "rank": 11,
+      "id": "claude-sonnet-5-5",
+      "model": "Claude Sonnet 5.5",
+      "organization": "Anthropic",
+      "eci": 71.9,
+      "eciCiLow": null,
+      "eciCiHigh": null,
+      "sixDimAverage": 71.4,
+      "sixDimRank": 14,
+      "releaseDate": "2026-09-28",
+      "accessibility": "Closed weights",
+      "benchmarkCount": 42,
+      "testedDimensions": 6,
+      "dimensions": [
+        {
+          "key": "coding",
+          "score": 74.0,
+          "rank": 8,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 74.0
+            },
+            {
+              "name": "实测项数",
+              "score": 11
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "reasoning",
+          "score": 71.3,
+          "rank": 15,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 71.3
+            },
+            {
+              "name": "实测项数",
+              "score": 12
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "professional",
+          "score": 69.2,
+          "rank": 15,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 69.2
+            },
+            {
+              "name": "实测项数",
+              "score": 11
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "knowledge",
+          "score": 71.1,
+          "rank": 14,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 71.1
+            },
+            {
+              "name": "实测项数",
+              "score": 6
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "value",
+          "score": 57.1,
+          "rank": 15,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "性价比指数",
+              "score": 57.1
+            },
+            {
+              "name": "AIHOT 综合分",
+              "score": 71.9
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 4.0
+            }
+          ]
+        },
+        {
+          "key": "price",
+          "score": 51.3,
+          "rank": 21,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "输入单价 ($/M)",
+              "score": 2.0
+            },
+            {
+              "name": "输出单价 ($/M)",
+              "score": 10.0
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 4.0
+            }
+          ]
+        }
+      ],
+      "inputPricePerMTok": 2.0,
+      "outputPricePerMTok": 10.0,
+      "blendedPricePerMTok": 4.0,
+      "priceIndex": 51.3,
+      "priceRank": 21,
+      "valueIndex": 57.1,
+      "valueRank": 15
+    },
+    {
+      "rank": 12,
+      "id": "gpt-6-astra",
+      "model": "GPT-6 Astra",
+      "organization": "OpenAI",
+      "eci": 71.9,
+      "eciCiLow": null,
+      "eciCiHigh": null,
+      "sixDimAverage": 72.0,
+      "sixDimRank": 11,
+      "releaseDate": "2026-09-03",
+      "accessibility": "Closed weights",
+      "benchmarkCount": 36,
+      "testedDimensions": 6,
+      "dimensions": [
+        {
+          "key": "coding",
+          "score": 72.4,
+          "rank": 13,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 72.4
+            },
+            {
+              "name": "实测项数",
+              "score": 8
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 80.0
+            }
+          ]
+        },
+        {
+          "key": "reasoning",
+          "score": 74.6,
+          "rank": 6,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 74.6
+            },
+            {
+              "name": "实测项数",
+              "score": 11
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "professional",
+          "score": 66.1,
+          "rank": 32,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 66.1
+            },
+            {
+              "name": "实测项数",
+              "score": 9
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 71.4
+            }
+          ]
+        },
+        {
+          "key": "knowledge",
+          "score": 74.8,
+          "rank": 9,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 74.8
+            },
+            {
+              "name": "实测项数",
+              "score": 6
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "value",
+          "score": 45.8,
+          "rank": 37,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "性价比指数",
+              "score": 45.8
+            },
+            {
+              "name": "AIHOT 综合分",
+              "score": 71.9
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 20.0
+            }
+          ]
+        },
+        {
+          "key": "price",
+          "score": 26.2,
+          "rank": 38,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "输入单价 ($/M)",
+              "score": 10.0
+            },
+            {
+              "name": "输出单价 ($/M)",
+              "score": 50.0
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 20.0
+            }
+          ]
+        }
+      ],
+      "inputPricePerMTok": 10.0,
+      "outputPricePerMTok": 50.0,
+      "blendedPricePerMTok": 20.0,
+      "priceIndex": 26.2,
+      "priceRank": 38,
+      "valueIndex": 45.8,
+      "valueRank": 37
+    },
+    {
+      "rank": 13,
+      "id": "gemini-4-hydrogen",
+      "model": "Gemini 4 Hydrogen",
+      "organization": "Google",
+      "eci": 71.7,
+      "eciCiLow": null,
+      "eciCiHigh": null,
+      "sixDimAverage": 72.1,
+      "sixDimRank": 10,
+      "releaseDate": "2026-11-12",
+      "accessibility": "Closed weights",
+      "benchmarkCount": 30,
+      "testedDimensions": 6,
+      "dimensions": [
+        {
+          "key": "coding",
+          "score": 71.4,
+          "rank": 16,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 71.4
+            },
+            {
+              "name": "实测项数",
+              "score": 9
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "reasoning",
+          "score": 71.4,
+          "rank": 14,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 71.4
+            },
+            {
+              "name": "实测项数",
+              "score": 6
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 62.5
+            }
+          ]
+        },
+        {
+          "key": "professional",
+          "score": 72.2,
+          "rank": 7,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 72.2
+            },
+            {
+              "name": "实测项数",
+              "score": 9
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "knowledge",
+          "score": 73.2,
+          "rank": 11,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 73.2
+            },
+            {
+              "name": "实测项数",
+              "score": 4
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 75.0
+            }
+          ]
+        },
+        {
+          "key": "value",
+          "score": 58.8,
+          "rank": 12,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "性价比指数",
+              "score": 58.8
+            },
+            {
+              "name": "AIHOT 综合分",
+              "score": 71.7
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 3.0
+            }
+          ]
+        },
+        {
+          "key": "price",
+          "score": 55.8,
+          "rank": 18,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "输入单价 ($/M)",
+              "score": 1.5
+            },
+            {
+              "name": "输出单价 ($/M)",
+              "score": 7.5
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 3.0
+            }
+          ]
+        }
+      ],
+      "inputPricePerMTok": 1.5,
+      "outputPricePerMTok": 7.5,
+      "blendedPricePerMTok": 3.0,
+      "priceIndex": 55.8,
+      "priceRank": 18,
+      "valueIndex": 58.8,
+      "valueRank": 12
+    },
+    {
+      "rank": 14,
+      "id": "gpt-6-2-sol",
+      "model": "GPT-6.2 Sol",
+      "organization": "OpenAI",
+      "eci": 71.7,
+      "eciCiLow": null,
+      "eciCiHigh": null,
+      "sixDimAverage": 71.5,
+      "sixDimRank": 13,
+      "releaseDate": "2026-11-17",
+      "accessibility": "Closed weights",
+      "benchmarkCount": 38,
+      "testedDimensions": 6,
+      "dimensions": [
+        {
+          "key": "coding",
+          "score": 73.1,
+          "rank": 11,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 73.1
+            },
+            {
+              "name": "实测项数",
+              "score": 10
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "reasoning",
+          "score": 73.7,
+          "rank": 10,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 73.7
+            },
+            {
+              "name": "实测项数",
+              "score": 10
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 87.5
+            }
+          ]
+        },
+        {
+          "key": "professional",
+          "score": 67.3,
+          "rank": 25,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 67.3
+            },
+            {
+              "name": "实测项数",
+              "score": 11
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "knowledge",
+          "score": 72.0,
+          "rank": 13,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 72.0
+            },
+            {
+              "name": "实测项数",
+              "score": 5
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "value",
+          "score": 56.7,
+          "rank": 16,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "性价比指数",
+              "score": 56.7
+            },
+            {
+              "name": "AIHOT 综合分",
+              "score": 71.7
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 4.0
+            }
+          ]
+        },
+        {
+          "key": "price",
+          "score": 51.3,
+          "rank": 21,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "输入单价 ($/M)",
+              "score": 2.0
+            },
+            {
+              "name": "输出单价 ($/M)",
+              "score": 10.0
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 4.0
+            }
+          ]
+        }
+      ],
+      "inputPricePerMTok": 2.0,
+      "outputPricePerMTok": 10.0,
+      "blendedPricePerMTok": 4.0,
+      "priceIndex": 51.3,
+      "priceRank": 21,
+      "valueIndex": 56.7,
+      "valueRank": 16
+    },
+    {
+      "rank": 15,
+      "id": "gpt-6-1-sol",
+      "model": "GPT-6.1 Sol",
+      "organization": "OpenAI",
+      "eci": 71.1,
+      "eciCiLow": null,
+      "eciCiHigh": null,
+      "sixDimAverage": 71.1,
+      "sixDimRank": 15,
+      "releaseDate": "2026-09-29",
+      "accessibility": "Closed weights",
+      "benchmarkCount": 36,
+      "testedDimensions": 6,
+      "dimensions": [
+        {
+          "key": "coding",
+          "score": 71.9,
+          "rank": 14,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 71.9
+            },
+            {
+              "name": "实测项数",
+              "score": 9
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 80.0
+            }
+          ]
+        },
+        {
+          "key": "reasoning",
+          "score": 72.9,
+          "rank": 11,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 72.9
+            },
+            {
+              "name": "实测项数",
+              "score": 10
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "professional",
+          "score": 65.8,
+          "rank": 33,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 65.8
+            },
+            {
+              "name": "实测项数",
+              "score": 9
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 71.4
+            }
+          ]
+        },
+        {
+          "key": "knowledge",
+          "score": 73.8,
+          "rank": 10,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 73.8
+            },
+            {
+              "name": "实测项数",
+              "score": 6
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "value",
+          "score": 55.8,
+          "rank": 20,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "性价比指数",
+              "score": 55.8
+            },
+            {
+              "name": "AIHOT 综合分",
+              "score": 71.1
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 4.0
+            }
+          ]
+        },
+        {
+          "key": "price",
+          "score": 51.3,
+          "rank": 21,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "输入单价 ($/M)",
+              "score": 2.0
+            },
+            {
+              "name": "输出单价 ($/M)",
+              "score": 10.0
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 4.0
+            }
+          ]
+        }
+      ],
+      "inputPricePerMTok": 2.0,
+      "outputPricePerMTok": 10.0,
+      "blendedPricePerMTok": 4.0,
+      "priceIndex": 51.3,
+      "priceRank": 21,
+      "valueIndex": 55.8,
+      "valueRank": 20
+    },
+    {
+      "rank": 16,
+      "id": "gemini-4-argon",
+      "model": "Gemini 4 Argon",
+      "organization": "Google",
+      "eci": 69.9,
+      "eciCiLow": null,
+      "eciCiHigh": null,
+      "sixDimAverage": 69.7,
+      "sixDimRank": 17,
+      "releaseDate": "2026-09-30",
+      "accessibility": "Closed weights",
+      "benchmarkCount": 37,
+      "testedDimensions": 6,
+      "dimensions": [
+        {
+          "key": "coding",
+          "score": 70.3,
+          "rank": 17,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 70.3
+            },
+            {
+              "name": "实测项数",
+              "score": 9
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 80.0
+            }
+          ]
+        },
+        {
+          "key": "reasoning",
+          "score": 69.0,
+          "rank": 17,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 69.0
+            },
+            {
+              "name": "实测项数",
+              "score": 10
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "professional",
+          "score": 70.5,
+          "rank": 11,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 70.5
+            },
+            {
+              "name": "实测项数",
+              "score": 10
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 85.7
+            }
+          ]
+        },
+        {
+          "key": "knowledge",
+          "score": 69.0,
+          "rank": 18,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 69.0
+            },
+            {
+              "name": "实测项数",
+              "score": 6
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "value",
+          "score": 49.1,
+          "rank": 29,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "性价比指数",
+              "score": 49.1
+            },
+            {
+              "name": "AIHOT 综合分",
+              "score": 69.9
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 8.0
+            }
+          ]
+        },
+        {
+          "key": "price",
+          "score": 40.5,
+          "rank": 28,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "输入单价 ($/M)",
+              "score": 4.0
+            },
+            {
+              "name": "输出单价 ($/M)",
+              "score": 20.0
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 8.0
+            }
+          ]
+        }
+      ],
+      "inputPricePerMTok": 4.0,
+      "outputPricePerMTok": 20.0,
+      "blendedPricePerMTok": 8.0,
+      "priceIndex": 40.5,
+      "priceRank": 28,
+      "valueIndex": 49.1,
+      "valueRank": 29
+    },
+    {
+      "rank": 17,
+      "id": "claude-opus-5",
+      "model": "Claude Opus 5",
+      "organization": "Anthropic",
+      "eci": 69.9,
+      "eciCiLow": null,
+      "eciCiHigh": null,
+      "sixDimAverage": 69.9,
+      "sixDimRank": 16,
+      "releaseDate": "2026-07-24",
+      "accessibility": "Closed weights",
+      "benchmarkCount": 27,
+      "testedDimensions": 6,
+      "dimensions": [
+        {
+          "key": "coding",
+          "score": 70.2,
+          "rank": 18,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 70.2
+            },
+            {
+              "name": "实测项数",
+              "score": 8
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 80.0
+            }
+          ]
+        },
+        {
+          "key": "reasoning",
+          "score": 68.7,
+          "rank": 19,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 68.7
+            },
+            {
+              "name": "实测项数",
+              "score": 8
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 75.0
+            }
+          ]
+        },
+        {
+          "key": "professional",
+          "score": 71.7,
+          "rank": 9,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 71.7
+            },
+            {
+              "name": "实测项数",
+              "score": 4
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 42.9
+            }
+          ]
+        },
+        {
+          "key": "knowledge",
+          "score": 68.9,
+          "rank": 19,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 68.9
+            },
+            {
+              "name": "实测项数",
+              "score": 5
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "value",
+          "score": 47.6,
+          "rank": 35,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "性价比指数",
+              "score": 47.6
+            },
+            {
+              "name": "AIHOT 综合分",
+              "score": 69.9
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 10.0
+            }
+          ]
+        },
+        {
+          "key": "price",
+          "score": 37.0,
+          "rank": 33,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "输入单价 ($/M)",
+              "score": 5.0
+            },
+            {
+              "name": "输出单价 ($/M)",
+              "score": 25.0
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 10.0
+            }
+          ]
+        }
+      ],
+      "inputPricePerMTok": 5.0,
+      "outputPricePerMTok": 25.0,
+      "blendedPricePerMTok": 10.0,
+      "priceIndex": 37.0,
+      "priceRank": 33,
+      "valueIndex": 47.6,
+      "valueRank": 35
+    },
+    {
+      "rank": 18,
+      "id": "gpt-6-1-terra",
+      "model": "GPT-6.1 Terra",
+      "organization": "OpenAI",
+      "eci": 69.5,
+      "eciCiLow": null,
+      "eciCiHigh": null,
+      "sixDimAverage": 69.0,
+      "sixDimRank": 18,
+      "releaseDate": "2026-10-26",
+      "accessibility": "Closed weights",
+      "benchmarkCount": 32,
+      "testedDimensions": 6,
+      "dimensions": [
+        {
+          "key": "coding",
+          "score": 71.8,
+          "rank": 15,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 71.8
+            },
+            {
+              "name": "实测项数",
+              "score": 9
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "reasoning",
+          "score": 71.7,
+          "rank": 13,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 71.7
+            },
+            {
+              "name": "实测项数",
+              "score": 6
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 62.5
+            }
+          ]
+        },
+        {
+          "key": "professional",
+          "score": 64.0,
+          "rank": 36,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 64.0
+            },
+            {
+              "name": "实测项数",
+              "score": 10
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "knowledge",
+          "score": 68.6,
+          "rank": 20,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 68.6
+            },
+            {
+              "name": "实测项数",
+              "score": 5
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "value",
+          "score": 58.3,
+          "rank": 13,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "性价比指数",
+              "score": 58.3
+            },
+            {
+              "name": "AIHOT 综合分",
+              "score": 69.5
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 2.0
+            }
+          ]
+        },
+        {
+          "key": "price",
+          "score": 62.1,
+          "rank": 13,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "输入单价 ($/M)",
+              "score": 1.0
+            },
+            {
+              "name": "输出单价 ($/M)",
+              "score": 5.0
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 2.0
+            }
+          ]
+        }
+      ],
+      "inputPricePerMTok": 1.0,
+      "outputPricePerMTok": 5.0,
+      "blendedPricePerMTok": 2.0,
+      "priceIndex": 62.1,
+      "priceRank": 13,
+      "valueIndex": 58.3,
+      "valueRank": 13
+    },
+    {
+      "rank": 19,
+      "id": "deepseek-v-4-1-flash-1214",
+      "model": "DeepSeek V4.1 Flash 1214",
+      "organization": "DeepSeek",
+      "eci": 68.8,
+      "eciCiLow": null,
+      "eciCiHigh": null,
+      "sixDimAverage": 68.6,
+      "sixDimRank": 19,
+      "releaseDate": "2026-12-14",
+      "accessibility": "Open weights",
+      "benchmarkCount": 24,
+      "testedDimensions": 6,
+      "dimensions": [
+        {
+          "key": "coding",
+          "score": 69.1,
+          "rank": 19,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 69.1
+            },
+            {
+              "name": "实测项数",
+              "score": 8
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 80.0
+            }
+          ]
+        },
+        {
+          "key": "reasoning",
+          "score": 68.6,
+          "rank": 20,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 68.6
+            },
+            {
+              "name": "实测项数",
+              "score": 4
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 37.5
+            }
+          ]
+        },
+        {
+          "key": "professional",
+          "score": 68.8,
+          "rank": 17,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 68.8
+            },
+            {
+              "name": "实测项数",
+              "score": 8
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "knowledge",
+          "score": 68.0,
+          "rank": 22,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 68.0
+            },
+            {
+              "name": "实测项数",
+              "score": 3
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 75.0
+            }
+          ]
+        },
+        {
+          "key": "value",
+          "score": 71.5,
+          "rank": 1,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "性价比指数",
+              "score": 71.5
+            },
+            {
+              "name": "AIHOT 综合分",
+              "score": 68.8
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 0.26
+            }
+          ]
+        },
+        {
+          "key": "price",
+          "score": 93.9,
+          "rank": 4,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "输入单价 ($/M)",
+              "score": 0.15
+            },
+            {
+              "name": "输出单价 ($/M)",
+              "score": 0.6
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 0.26
+            }
+          ]
+        }
+      ],
+      "inputPricePerMTok": 0.15,
+      "outputPricePerMTok": 0.6,
+      "blendedPricePerMTok": 0.26,
+      "priceIndex": 93.9,
+      "priceRank": 4,
+      "valueIndex": 71.5,
+      "valueRank": 1
+    },
+    {
+      "rank": 20,
+      "id": "kimi-k-3-1-pro",
+      "model": "Kimi K3.1 Pro",
+      "organization": "Moonshot AI",
+      "eci": 67.9,
+      "eciCiLow": null,
+      "eciCiHigh": null,
+      "sixDimAverage": 68.1,
+      "sixDimRank": 20,
+      "releaseDate": "2026-10-23",
+      "accessibility": "Open weights",
+      "benchmarkCount": 35,
+      "testedDimensions": 6,
+      "dimensions": [
+        {
+          "key": "coding",
+          "score": 68.0,
+          "rank": 21,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 68.0
+            },
+            {
+              "name": "实测项数",
+              "score": 9
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 80.0
+            }
+          ]
+        },
+        {
+          "key": "reasoning",
+          "score": 67.4,
+          "rank": 22,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 67.4
+            },
+            {
+              "name": "实测项数",
+              "score": 9
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 75.0
+            }
+          ]
+        },
+        {
+          "key": "professional",
+          "score": 66.8,
+          "rank": 26,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 66.8
+            },
+            {
+              "name": "实测项数",
+              "score": 10
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "knowledge",
+          "score": 70.1,
+          "rank": 15,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 70.1
+            },
+            {
+              "name": "实测项数",
+              "score": 5
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "value",
+          "score": 51.0,
+          "rank": 27,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "性价比指数",
+              "score": 51.0
+            },
+            {
+              "name": "AIHOT 综合分",
+              "score": 67.9
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 4.01
+            }
+          ]
+        },
+        {
+          "key": "price",
+          "score": 51.3,
+          "rank": 21,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "输入单价 ($/M)",
+              "score": 1.95
+            },
+            {
+              "name": "输出单价 ($/M)",
+              "score": 10.2
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 4.01
+            }
+          ]
+        }
+      ],
+      "inputPricePerMTok": 1.95,
+      "outputPricePerMTok": 10.2,
+      "blendedPricePerMTok": 4.01,
+      "priceIndex": 51.3,
+      "priceRank": 21,
+      "valueIndex": 51.0,
+      "valueRank": 27
+    },
+    {
+      "rank": 21,
+      "id": "kimi-k-3-2-flash",
+      "model": "Kimi K3.2 Flash",
+      "organization": "Moonshot AI",
+      "eci": 67.9,
+      "eciCiLow": null,
+      "eciCiHigh": null,
+      "sixDimAverage": 67.6,
+      "sixDimRank": 23,
+      "releaseDate": "2026-12-21",
+      "accessibility": "Closed weights",
+      "benchmarkCount": 18,
+      "testedDimensions": 6,
+      "dimensions": [
+        {
+          "key": "coding",
+          "score": 67.9,
+          "rank": 22,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 67.9
+            },
+            {
+              "name": "实测项数",
+              "score": 5
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 80.0
+            }
+          ]
+        },
+        {
+          "key": "reasoning",
+          "score": 66.1,
+          "rank": 25,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 66.1
+            },
+            {
+              "name": "实测项数",
+              "score": 5
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 50.0
+            }
+          ]
+        },
+        {
+          "key": "professional",
+          "score": 70.1,
+          "rank": 14,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 70.1
+            },
+            {
+              "name": "实测项数",
+              "score": 3
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 42.9
+            }
+          ]
+        },
+        {
+          "key": "knowledge",
+          "score": 66.5,
+          "rank": 25,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 66.5
+            },
+            {
+              "name": "实测项数",
+              "score": 3
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 50.0
+            }
+          ]
+        },
+        {
+          "key": "value",
+          "score": 65.1,
+          "rank": 7,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "性价比指数",
+              "score": 65.1
+            },
+            {
+              "name": "AIHOT 综合分",
+              "score": 67.9
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 0.53
+            }
+          ]
+        },
+        {
+          "key": "price",
+          "score": 82.8,
+          "rank": 7,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "输入单价 ($/M)",
+              "score": 0.3
+            },
+            {
+              "name": "输出单价 ($/M)",
+              "score": 1.2
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 0.53
+            }
+          ]
+        }
+      ],
+      "inputPricePerMTok": 0.3,
+      "outputPricePerMTok": 1.2,
+      "blendedPricePerMTok": 0.53,
+      "priceIndex": 82.8,
+      "priceRank": 7,
+      "valueIndex": 65.1,
+      "valueRank": 7
+    },
+    {
+      "rank": 22,
+      "id": "qwen-4-max",
+      "model": "Qwen4 Max",
+      "organization": "Alibaba",
+      "eci": 67.8,
+      "eciCiLow": null,
+      "eciCiHigh": null,
+      "sixDimAverage": 67.7,
+      "sixDimRank": 22,
+      "releaseDate": "2026-11-16",
+      "accessibility": "Closed weights",
+      "benchmarkCount": 34,
+      "testedDimensions": 6,
+      "dimensions": [
+        {
+          "key": "coding",
+          "score": 67.4,
+          "rank": 26,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 67.4
+            },
+            {
+              "name": "实测项数",
+              "score": 8
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "reasoning",
+          "score": 65.0,
+          "rank": 28,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 65.0
+            },
+            {
+              "name": "实测项数",
+              "score": 9
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 75.0
+            }
+          ]
+        },
+        {
+          "key": "professional",
+          "score": 70.2,
+          "rank": 13,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 70.2
+            },
+            {
+              "name": "实测项数",
+              "score": 10
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "knowledge",
+          "score": 68.3,
+          "rank": 21,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 68.3
+            },
+            {
+              "name": "实测项数",
+              "score": 6
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "value",
+          "score": 54.9,
+          "rank": 23,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "性价比指数",
+              "score": 54.9
+            },
+            {
+              "name": "AIHOT 综合分",
+              "score": 67.8
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 2.25
+            }
+          ]
+        },
+        {
+          "key": "price",
+          "score": 60.3,
+          "rank": 15,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "输入单价 ($/M)",
+              "score": 1.5
+            },
+            {
+              "name": "输出单价 ($/M)",
+              "score": 4.5
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 2.25
+            }
+          ]
+        }
+      ],
+      "inputPricePerMTok": 1.5,
+      "outputPricePerMTok": 4.5,
+      "blendedPricePerMTok": 2.25,
+      "priceIndex": 60.3,
+      "priceRank": 15,
+      "valueIndex": 54.9,
+      "valueRank": 23
+    },
+    {
+      "rank": 23,
+      "id": "gpt-5-6-sol",
+      "model": "GPT-5.6 Sol",
+      "organization": "OpenAI",
+      "eci": 67.8,
+      "eciCiLow": null,
+      "eciCiHigh": null,
+      "sixDimAverage": 68.0,
+      "sixDimRank": 21,
+      "releaseDate": "2026-07-09",
+      "accessibility": "Closed weights",
+      "benchmarkCount": 22,
+      "testedDimensions": 6,
+      "dimensions": [
+        {
+          "key": "coding",
+          "score": 67.7,
+          "rank": 25,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 67.7
+            },
+            {
+              "name": "实测项数",
+              "score": 6
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 60.0
+            }
+          ]
+        },
+        {
+          "key": "reasoning",
+          "score": 68.6,
+          "rank": 20,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 68.6
+            },
+            {
+              "name": "实测项数",
+              "score": 8
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 75.0
+            }
+          ]
+        },
+        {
+          "key": "professional",
+          "score": 66.2,
+          "rank": 31,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 66.2
+            },
+            {
+              "name": "实测项数",
+              "score": 3
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 28.6
+            }
+          ]
+        },
+        {
+          "key": "knowledge",
+          "score": 69.3,
+          "rank": 17,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 69.3
+            },
+            {
+              "name": "实测项数",
+              "score": 4
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "value",
+          "score": 43.6,
+          "rank": 39,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "性价比指数",
+              "score": 43.6
+            },
+            {
+              "name": "AIHOT 综合分",
+              "score": 67.8
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 11.25
+            }
+          ]
+        },
+        {
+          "key": "price",
+          "score": 35.2,
+          "rank": 34,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "输入单价 ($/M)",
+              "score": 5.0
+            },
+            {
+              "name": "输出单价 ($/M)",
+              "score": 30.0
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 11.25
+            }
+          ]
+        }
+      ],
+      "inputPricePerMTok": 5.0,
+      "outputPricePerMTok": 30.0,
+      "blendedPricePerMTok": 11.25,
+      "priceIndex": 35.2,
+      "priceRank": 34,
+      "valueIndex": 43.6,
+      "valueRank": 39
+    },
+    {
+      "rank": 24,
+      "id": "minimax-m-4",
+      "model": "MiniMax-M4",
+      "organization": "MiniMax",
+      "eci": 67.6,
+      "eciCiLow": null,
+      "eciCiHigh": null,
+      "sixDimAverage": 67.3,
+      "sixDimRank": 25,
+      "releaseDate": "2026-12-03",
+      "accessibility": "Closed weights",
+      "benchmarkCount": 28,
+      "testedDimensions": 6,
+      "dimensions": [
+        {
+          "key": "coding",
+          "score": 68.3,
+          "rank": 20,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 68.3
+            },
+            {
+              "name": "实测项数",
+              "score": 8
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "reasoning",
+          "score": 66.1,
+          "rank": 25,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 66.1
+            },
+            {
+              "name": "实测项数",
+              "score": 7
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 62.5
+            }
+          ]
+        },
+        {
+          "key": "professional",
+          "score": 68.8,
+          "rank": 17,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 68.8
+            },
+            {
+              "name": "实测项数",
+              "score": 8
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "knowledge",
+          "score": 66.1,
+          "rank": 27,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 66.1
+            },
+            {
+              "name": "实测项数",
+              "score": 3
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 75.0
+            }
+          ]
+        },
+        {
+          "key": "value",
+          "score": 58.3,
+          "rank": 13,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "性价比指数",
+              "score": 58.3
+            },
+            {
+              "name": "AIHOT 综合分",
+              "score": 67.6
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 1.31
+            }
+          ]
+        },
+        {
+          "key": "price",
+          "score": 68.7,
+          "rank": 8,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "输入单价 ($/M)",
+              "score": 0.75
+            },
+            {
+              "name": "输出单价 ($/M)",
+              "score": 3.0
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 1.31
+            }
+          ]
+        }
+      ],
+      "inputPricePerMTok": 0.75,
+      "outputPricePerMTok": 3.0,
+      "blendedPricePerMTok": 1.31,
+      "priceIndex": 68.7,
+      "priceRank": 8,
+      "valueIndex": 58.3,
+      "valueRank": 13
+    },
+    {
+      "rank": 25,
+      "id": "muse-wonder",
+      "model": "Muse Wonder",
+      "organization": "Meta",
+      "eci": 67.4,
+      "eciCiLow": null,
+      "eciCiHigh": null,
+      "sixDimAverage": 67.4,
+      "sixDimRank": 24,
+      "releaseDate": "2026-10-12",
+      "accessibility": "Closed weights",
+      "benchmarkCount": 36,
+      "testedDimensions": 6,
+      "dimensions": [
+        {
+          "key": "coding",
+          "score": 67.4,
+          "rank": 26,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 67.4
+            },
+            {
+              "name": "实测项数",
+              "score": 10
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "reasoning",
+          "score": 66.6,
+          "rank": 23,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 66.6
+            },
+            {
+              "name": "实测项数",
+              "score": 10
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 87.5
+            }
+          ]
+        },
+        {
+          "key": "professional",
+          "score": 68.5,
+          "rank": 20,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 68.5
+            },
+            {
+              "name": "实测项数",
+              "score": 10
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "knowledge",
+          "score": 67.2,
+          "rank": 24,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 67.2
+            },
+            {
+              "name": "实测项数",
+              "score": 4
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "value",
+          "score": 45.3,
+          "rank": 38,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "性价比指数",
+              "score": 45.3
+            },
+            {
+              "name": "AIHOT 综合分",
+              "score": 67.4
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 8.0
+            }
+          ]
+        },
+        {
+          "key": "price",
+          "score": 40.5,
+          "rank": 28,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "输入单价 ($/M)",
+              "score": 4.0
+            },
+            {
+              "name": "输出单价 ($/M)",
+              "score": 20.0
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 8.0
+            }
+          ]
+        }
+      ],
+      "inputPricePerMTok": 4.0,
+      "outputPricePerMTok": 20.0,
+      "blendedPricePerMTok": 8.0,
+      "priceIndex": 40.5,
+      "priceRank": 28,
+      "valueIndex": 45.3,
+      "valueRank": 38
+    },
+    {
+      "rank": 26,
+      "id": "mistral-5-flash",
+      "model": "Mistral 5 Flash",
+      "organization": "Mistral AI",
+      "eci": 66.7,
+      "eciCiLow": null,
+      "eciCiHigh": null,
+      "sixDimAverage": 66.9,
+      "sixDimRank": 26,
+      "releaseDate": "2026-12-17",
+      "accessibility": "Open weights",
+      "benchmarkCount": 27,
+      "testedDimensions": 6,
+      "dimensions": [
+        {
+          "key": "coding",
+          "score": 67.3,
+          "rank": 28,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 67.3
+            },
+            {
+              "name": "实测项数",
+              "score": 6
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 80.0
+            }
+          ]
+        },
+        {
+          "key": "reasoning",
+          "score": 66.3,
+          "rank": 24,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 66.3
+            },
+            {
+              "name": "实测项数",
+              "score": 6
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 62.5
+            }
+          ]
+        },
+        {
+          "key": "professional",
+          "score": 68.3,
+          "rank": 21,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 68.3
+            },
+            {
+              "name": "实测项数",
+              "score": 8
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "knowledge",
+          "score": 65.6,
+          "rank": 29,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 65.6
+            },
+            {
+              "name": "实测项数",
+              "score": 5
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "value",
+          "score": 67.1,
+          "rank": 4,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "性价比指数",
+              "score": 67.1
+            },
+            {
+              "name": "AIHOT 综合分",
+              "score": 66.7
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 0.31
+            }
+          ]
+        },
+        {
+          "key": "price",
+          "score": 91.2,
+          "rank": 6,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "输入单价 ($/M)",
+              "score": 0.21
+            },
+            {
+              "name": "输出单价 ($/M)",
+              "score": 0.6
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 0.31
+            }
+          ]
+        }
+      ],
+      "inputPricePerMTok": 0.21,
+      "outputPricePerMTok": 0.6,
+      "blendedPricePerMTok": 0.31,
+      "priceIndex": 91.2,
+      "priceRank": 6,
+      "valueIndex": 67.1,
+      "valueRank": 4
+    },
+    {
+      "rank": 27,
+      "id": "gpt-6-sol",
+      "model": "GPT-6 Sol",
+      "organization": "OpenAI",
+      "eci": 66.4,
+      "eciCiLow": null,
+      "eciCiHigh": null,
+      "sixDimAverage": 66.3,
+      "sixDimRank": 27,
+      "releaseDate": "2026-09-22",
+      "accessibility": "Closed weights",
+      "benchmarkCount": 28,
+      "testedDimensions": 6,
+      "dimensions": [
+        {
+          "key": "coding",
+          "score": 67.9,
+          "rank": 22,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 67.9
+            },
+            {
+              "name": "实测项数",
+              "score": 8
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 80.0
+            }
+          ]
+        },
+        {
+          "key": "reasoning",
+          "score": 68.8,
+          "rank": 18,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 68.8
+            },
+            {
+              "name": "实测项数",
+              "score": 8
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 75.0
+            }
+          ]
+        },
+        {
+          "key": "professional",
+          "score": 60.8,
+          "rank": 39,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 60.8
+            },
+            {
+              "name": "实测项数",
+              "score": 5
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 42.9
+            }
+          ]
+        },
+        {
+          "key": "knowledge",
+          "score": 67.7,
+          "rank": 23,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 67.7
+            },
+            {
+              "name": "实测项数",
+              "score": 5
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "value",
+          "score": 48.7,
+          "rank": 31,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "性价比指数",
+              "score": 48.7
+            },
+            {
+              "name": "AIHOT 综合分",
+              "score": 66.4
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 4.0
+            }
+          ]
+        },
+        {
+          "key": "price",
+          "score": 51.3,
+          "rank": 21,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "输入单价 ($/M)",
+              "score": 2.0
+            },
+            {
+              "name": "输出单价 ($/M)",
+              "score": 10.0
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 4.0
+            }
+          ]
+        }
+      ],
+      "inputPricePerMTok": 2.0,
+      "outputPricePerMTok": 10.0,
+      "blendedPricePerMTok": 4.0,
+      "priceIndex": 51.3,
+      "priceRank": 21,
+      "valueIndex": 48.7,
+      "valueRank": 31
+    },
+    {
+      "rank": 28,
+      "id": "muse-ember-1-1",
+      "model": "Muse Ember 1.1",
+      "organization": "Meta",
+      "eci": 66.3,
+      "eciCiLow": null,
+      "eciCiHigh": null,
+      "sixDimAverage": 66.1,
+      "sixDimRank": 28,
+      "releaseDate": "2026-12-08",
+      "accessibility": "Closed weights",
+      "benchmarkCount": 27,
+      "testedDimensions": 6,
+      "dimensions": [
+        {
+          "key": "coding",
+          "score": 66.8,
+          "rank": 30,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 66.8
+            },
+            {
+              "name": "实测项数",
+              "score": 8
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 80.0
+            }
+          ]
+        },
+        {
+          "key": "reasoning",
+          "score": 65.9,
+          "rank": 27,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 65.9
+            },
+            {
+              "name": "实测项数",
+              "score": 7
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 62.5
+            }
+          ]
+        },
+        {
+          "key": "professional",
+          "score": 67.6,
+          "rank": 23,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 67.6
+            },
+            {
+              "name": "实测项数",
+              "score": 8
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "knowledge",
+          "score": 64.1,
+          "rank": 33,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 64.1
+            },
+            {
+              "name": "实测项数",
+              "score": 3
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 50.0
+            }
+          ]
+        },
+        {
+          "key": "value",
+          "score": 70.0,
+          "rank": 2,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "性价比指数",
+              "score": 70.0
+            },
+            {
+              "name": "AIHOT 综合分",
+              "score": 66.3
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 0.14
+            }
+          ]
+        },
+        {
+          "key": "price",
+          "score": 99.0,
+          "rank": 1,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "输入单价 ($/M)",
+              "score": 0.07
+            },
+            {
+              "name": "输出单价 ($/M)",
+              "score": 0.35
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 0.14
+            }
+          ]
+        }
+      ],
+      "inputPricePerMTok": 0.07,
+      "outputPricePerMTok": 0.35,
+      "blendedPricePerMTok": 0.14,
+      "priceIndex": 99.0,
+      "priceRank": 1,
+      "valueIndex": 70.0,
+      "valueRank": 2
+    },
+    {
+      "rank": 29,
+      "id": "deepseek-v-4-1-flash-1017",
+      "model": "DeepSeek V4.1 Flash 1017",
+      "organization": "DeepSeek",
+      "eci": 66.1,
+      "eciCiLow": null,
+      "eciCiHigh": null,
+      "sixDimAverage": 66.1,
+      "sixDimRank": 28,
+      "releaseDate": "2026-10-17",
+      "accessibility": "Open weights",
+      "benchmarkCount": 33,
+      "testedDimensions": 6,
+      "dimensions": [
+        {
+          "key": "coding",
+          "score": 66.5,
+          "rank": 31,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 66.5
+            },
+            {
+              "name": "实测项数",
+              "score": 9
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 80.0
+            }
+          ]
+        },
+        {
+          "key": "reasoning",
+          "score": 63.5,
+          "rank": 33,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 63.5
+            },
+            {
+              "name": "实测项数",
+              "score": 8
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 75.0
+            }
+          ]
+        },
+        {
+          "key": "professional",
+          "score": 68.0,
+          "rank": 22,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 68.0
+            },
+            {
+              "name": "实测项数",
+              "score": 10
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "knowledge",
+          "score": 66.3,
+          "rank": 26,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 66.3
+            },
+            {
+              "name": "实测项数",
+              "score": 5
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 75.0
+            }
+          ]
+        },
+        {
+          "key": "value",
+          "score": 67.4,
+          "rank": 3,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "性价比指数",
+              "score": 67.4
+            },
+            {
+              "name": "AIHOT 综合分",
+              "score": 66.1
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 0.26
+            }
+          ]
+        },
+        {
+          "key": "price",
+          "score": 93.9,
+          "rank": 4,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "输入单价 ($/M)",
+              "score": 0.15
+            },
+            {
+              "name": "输出单价 ($/M)",
+              "score": 0.6
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 0.26
+            }
+          ]
+        }
+      ],
+      "inputPricePerMTok": 0.15,
+      "outputPricePerMTok": 0.6,
+      "blendedPricePerMTok": 0.26,
+      "priceIndex": 93.9,
+      "priceRank": 4,
+      "valueIndex": 67.4,
+      "valueRank": 3
+    },
+    {
+      "rank": 30,
+      "id": "hy-4",
+      "model": "Hy4",
+      "organization": "Tencent",
+      "eci": 65.9,
+      "eciCiLow": null,
+      "eciCiHigh": null,
+      "sixDimAverage": 65.7,
+      "sixDimRank": 30,
+      "releaseDate": "2026-11-03",
+      "accessibility": "Open weights",
+      "benchmarkCount": 22,
+      "testedDimensions": 6,
+      "dimensions": [
+        {
+          "key": "coding",
+          "score": 67.0,
+          "rank": 29,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 67.0
+            },
+            {
+              "name": "实测项数",
+              "score": 5
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 60.0
+            }
+          ]
+        },
+        {
+          "key": "reasoning",
+          "score": 64.1,
+          "rank": 30,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 64.1
+            },
+            {
+              "name": "实测项数",
+              "score": 5
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 50.0
+            }
+          ]
+        },
+        {
+          "key": "professional",
+          "score": 65.8,
+          "rank": 33,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 65.8
+            },
+            {
+              "name": "实测项数",
+              "score": 6
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 85.7
+            }
+          ]
+        },
+        {
+          "key": "knowledge",
+          "score": 65.8,
+          "rank": 28,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 65.8
+            },
+            {
+              "name": "实测项数",
+              "score": 5
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "value",
+          "score": 55.5,
+          "rank": 22,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "性价比指数",
+              "score": 55.5
+            },
+            {
+              "name": "AIHOT 综合分",
+              "score": 65.9
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 1.35
+            }
+          ]
+        },
+        {
+          "key": "price",
+          "score": 68.2,
+          "rank": 9,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "输入单价 ($/M)",
+              "score": 0.9
+            },
+            {
+              "name": "输出单价 ($/M)",
+              "score": 2.7
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 1.35
+            }
+          ]
+        }
+      ],
+      "inputPricePerMTok": 0.9,
+      "outputPricePerMTok": 2.7,
+      "blendedPricePerMTok": 1.35,
+      "priceIndex": 68.2,
+      "priceRank": 9,
+      "valueIndex": 55.5,
+      "valueRank": 22
+    },
+    {
+      "rank": 31,
+      "id": "muse-spark-1-3",
+      "model": "Muse Spark 1.3",
+      "organization": "Meta",
+      "eci": 65.8,
+      "eciCiLow": null,
+      "eciCiHigh": null,
+      "sixDimAverage": 65.7,
+      "sixDimRank": 30,
+      "releaseDate": "2026-09-02",
+      "accessibility": "Closed weights",
+      "benchmarkCount": 30,
+      "testedDimensions": 6,
+      "dimensions": [
+        {
+          "key": "coding",
+          "score": 65.6,
+          "rank": 35,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 65.6
+            },
+            {
+              "name": "实测项数",
+              "score": 10
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "reasoning",
+          "score": 64.4,
+          "rank": 29,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 64.4
+            },
+            {
+              "name": "实测项数",
+              "score": 8
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 75.0
+            }
+          ]
+        },
+        {
+          "key": "professional",
+          "score": 69.0,
+          "rank": 16,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 69.0
+            },
+            {
+              "name": "实测项数",
+              "score": 7
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 57.1
+            }
+          ]
+        },
+        {
+          "key": "knowledge",
+          "score": 63.9,
+          "rank": 34,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 63.9
+            },
+            {
+              "name": "实测项数",
+              "score": 3
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 75.0
+            }
+          ]
+        },
+        {
+          "key": "value",
+          "score": 52.6,
+          "rank": 25,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "性价比指数",
+              "score": 52.6
+            },
+            {
+              "name": "AIHOT 综合分",
+              "score": 65.8
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 2.0
+            }
+          ]
+        },
+        {
+          "key": "price",
+          "score": 62.1,
+          "rank": 13,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "输入单价 ($/M)",
+              "score": 1.25
+            },
+            {
+              "name": "输出单价 ($/M)",
+              "score": 4.25
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 2.0
+            }
+          ]
+        }
+      ],
+      "inputPricePerMTok": 1.25,
+      "outputPricePerMTok": 4.25,
+      "blendedPricePerMTok": 2.0,
+      "priceIndex": 62.1,
+      "priceRank": 13,
+      "valueIndex": 52.6,
+      "valueRank": 25
+    },
+    {
+      "rank": 32,
+      "id": "glm-5-4",
+      "model": "GLM-5.4",
+      "organization": "Z.ai",
+      "eci": 65.2,
+      "eciCiLow": null,
+      "eciCiHigh": null,
+      "sixDimAverage": 64.8,
+      "sixDimRank": 32,
+      "releaseDate": "2026-12-02",
+      "accessibility": "Open weights",
+      "benchmarkCount": 28,
+      "testedDimensions": 6,
+      "dimensions": [
+        {
+          "key": "coding",
+          "score": 65.7,
+          "rank": 34,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 65.7
+            },
+            {
+              "name": "实测项数",
+              "score": 8
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 80.0
+            }
+          ]
+        },
+        {
+          "key": "reasoning",
+          "score": 64.1,
+          "rank": 30,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 64.1
+            },
+            {
+              "name": "实测项数",
+              "score": 7
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 62.5
+            }
+          ]
+        },
+        {
+          "key": "professional",
+          "score": 66.3,
+          "rank": 30,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 66.3
+            },
+            {
+              "name": "实测项数",
+              "score": 8
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "knowledge",
+          "score": 63.3,
+          "rank": 36,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 63.3
+            },
+            {
+              "name": "实测项数",
+              "score": 4
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 75.0
+            }
+          ]
+        },
+        {
+          "key": "value",
+          "score": 51.9,
+          "rank": 26,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "性价比指数",
+              "score": 51.9
+            },
+            {
+              "name": "AIHOT 综合分",
+              "score": 65.2
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 1.95
+            }
+          ]
+        },
+        {
+          "key": "price",
+          "score": 62.5,
+          "rank": 11,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "输入单价 ($/M)",
+              "score": 1.2
+            },
+            {
+              "name": "输出单价 ($/M)",
+              "score": 4.2
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 1.95
+            }
+          ]
+        }
+      ],
+      "inputPricePerMTok": 1.2,
+      "outputPricePerMTok": 4.2,
+      "blendedPricePerMTok": 1.95,
+      "priceIndex": 62.5,
+      "priceRank": 11,
+      "valueIndex": 51.9,
+      "valueRank": 26
+    },
+    {
+      "rank": 33,
+      "id": "grok-4-7",
+      "model": "Grok 4.7",
+      "organization": "xAI",
+      "eci": 64.9,
+      "eciCiLow": null,
+      "eciCiHigh": null,
+      "sixDimAverage": 64.8,
+      "sixDimRank": 32,
+      "releaseDate": "2026-09-21",
+      "accessibility": "Closed weights",
+      "benchmarkCount": 42,
+      "testedDimensions": 6,
+      "dimensions": [
+        {
+          "key": "coding",
+          "score": 66.0,
+          "rank": 33,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 66.0
+            },
+            {
+              "name": "实测项数",
+              "score": 11
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "reasoning",
+          "score": 61.8,
+          "rank": 38,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 61.8
+            },
+            {
+              "name": "实测项数",
+              "score": 12
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "professional",
+          "score": 66.8,
+          "rank": 26,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 66.8
+            },
+            {
+              "name": "实测项数",
+              "score": 11
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "knowledge",
+          "score": 64.8,
+          "rank": 31,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 64.8
+            },
+            {
+              "name": "实测项数",
+              "score": 6
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "value",
+          "score": 48.4,
+          "rank": 32,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "性价比指数",
+              "score": 48.4
+            },
+            {
+              "name": "AIHOT 综合分",
+              "score": 64.9
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 3.0
+            }
+          ]
+        },
+        {
+          "key": "price",
+          "score": 55.8,
+          "rank": 18,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "输入单价 ($/M)",
+              "score": 2.0
+            },
+            {
+              "name": "输出单价 ($/M)",
+              "score": 6.0
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 3.0
+            }
+          ]
+        }
+      ],
+      "inputPricePerMTok": 2.0,
+      "outputPricePerMTok": 6.0,
+      "blendedPricePerMTok": 3.0,
+      "priceIndex": 55.8,
+      "priceRank": 18,
+      "valueIndex": 48.4,
+      "valueRank": 32
+    },
+    {
+      "rank": 34,
+      "id": "amazon-ergo",
+      "model": "Amazon Ergo",
+      "organization": "Amazon",
+      "eci": 64.8,
+      "eciCiLow": null,
+      "eciCiHigh": null,
+      "sixDimAverage": 64.6,
+      "sixDimRank": 34,
+      "releaseDate": "2026-12-01",
+      "accessibility": "Open weights",
+      "benchmarkCount": 30,
+      "testedDimensions": 6,
+      "dimensions": [
+        {
+          "key": "coding",
+          "score": 66.4,
+          "rank": 32,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 66.4
+            },
+            {
+              "name": "实测项数",
+              "score": 7
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 80.0
+            }
+          ]
+        },
+        {
+          "key": "reasoning",
+          "score": 62.2,
+          "rank": 36,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 62.2
+            },
+            {
+              "name": "实测项数",
+              "score": 10
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 87.5
+            }
+          ]
+        },
+        {
+          "key": "professional",
+          "score": 65.2,
+          "rank": 35,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 65.2
+            },
+            {
+              "name": "实测项数",
+              "score": 8
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "knowledge",
+          "score": 64.5,
+          "rank": 32,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 64.5
+            },
+            {
+              "name": "实测项数",
+              "score": 4
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 75.0
+            }
+          ]
+        },
+        {
+          "key": "value",
+          "score": 53.1,
+          "rank": 24,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "性价比指数",
+              "score": 53.1
+            },
+            {
+              "name": "AIHOT 综合分",
+              "score": 64.8
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 1.5
+            }
+          ]
+        },
+        {
+          "key": "price",
+          "score": 66.6,
+          "rank": 10,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "输入单价 ($/M)",
+              "score": 1.0
+            },
+            {
+              "name": "输出单价 ($/M)",
+              "score": 3.0
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 1.5
+            }
+          ]
+        }
+      ],
+      "inputPricePerMTok": 1.0,
+      "outputPricePerMTok": 3.0,
+      "blendedPricePerMTok": 1.5,
+      "priceIndex": 66.6,
+      "priceRank": 10,
+      "valueIndex": 53.1,
+      "valueRank": 24
+    },
+    {
+      "rank": 35,
+      "id": "claude-haiku-5-5",
+      "model": "Claude Haiku 5.5",
+      "organization": "Anthropic",
+      "eci": 64.6,
+      "eciCiLow": null,
+      "eciCiHigh": null,
+      "sixDimAverage": 64.3,
+      "sixDimRank": 35,
+      "releaseDate": "2026-10-07",
+      "accessibility": "Closed weights",
+      "benchmarkCount": 39,
+      "testedDimensions": 6,
+      "dimensions": [
+        {
+          "key": "coding",
+          "score": 67.8,
+          "rank": 24,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 67.8
+            },
+            {
+              "name": "实测项数",
+              "score": 11
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "reasoning",
+          "score": 63.7,
+          "rank": 32,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 63.7
+            },
+            {
+              "name": "实测项数",
+              "score": 10
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 87.5
+            }
+          ]
+        },
+        {
+          "key": "professional",
+          "score": 62.3,
+          "rank": 38,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 62.3
+            },
+            {
+              "name": "实测项数",
+              "score": 11
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "knowledge",
+          "score": 63.4,
+          "rank": 35,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 63.4
+            },
+            {
+              "name": "实测项数",
+              "score": 5
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "value",
+          "score": 67.0,
+          "rank": 5,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "性价比指数",
+              "score": 67.0
+            },
+            {
+              "name": "AIHOT 综合分",
+              "score": 64.6
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 0.2
+            }
+          ]
+        },
+        {
+          "key": "price",
+          "score": 98.0,
+          "rank": 2,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "输入单价 ($/M)",
+              "score": 0.1
+            },
+            {
+              "name": "输出单价 ($/M)",
+              "score": 0.5
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 0.2
+            }
+          ]
+        }
+      ],
+      "inputPricePerMTok": 0.1,
+      "outputPricePerMTok": 0.5,
+      "blendedPricePerMTok": 0.2,
+      "priceIndex": 98.0,
+      "priceRank": 2,
+      "valueIndex": 67.0,
+      "valueRank": 5
+    },
+    {
+      "rank": 36,
+      "id": "qwen-3-8-max-0902",
+      "model": "Qwen3.8 Max 0902",
+      "organization": "Alibaba",
+      "eci": 64.4,
+      "eciCiLow": null,
+      "eciCiHigh": null,
+      "sixDimAverage": 64.2,
+      "sixDimRank": 36,
+      "releaseDate": "2026-09-02",
+      "accessibility": "Closed weights",
+      "benchmarkCount": 20,
+      "testedDimensions": 6,
+      "dimensions": [
+        {
+          "key": "coding",
+          "score": 64.9,
+          "rank": 36,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 64.9
+            },
+            {
+              "name": "实测项数",
+              "score": 6
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 80.0
+            }
+          ]
+        },
+        {
+          "key": "reasoning",
+          "score": 60.9,
+          "rank": 39,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 60.9
+            },
+            {
+              "name": "实测项数",
+              "score": 4
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 50.0
+            }
+          ]
+        },
+        {
+          "key": "professional",
+          "score": 67.5,
+          "rank": 24,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 67.5
+            },
+            {
+              "name": "实测项数",
+              "score": 6
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 71.4
+            }
+          ]
+        },
+        {
+          "key": "knowledge",
+          "score": 63.3,
+          "rank": 36,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 63.3
+            },
+            {
+              "name": "实测项数",
+              "score": 3
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 50.0
+            }
+          ]
+        },
+        {
+          "key": "value",
+          "score": 48.4,
+          "rank": 32,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "性价比指数",
+              "score": 48.4
+            },
+            {
+              "name": "AIHOT 综合分",
+              "score": 64.4
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 2.7
+            }
+          ]
+        },
+        {
+          "key": "price",
+          "score": 57.4,
+          "rank": 16,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "输入单价 ($/M)",
+              "score": 1.8
+            },
+            {
+              "name": "输出单价 ($/M)",
+              "score": 5.4
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 2.7
+            }
+          ]
+        }
+      ],
+      "inputPricePerMTok": 1.8,
+      "outputPricePerMTok": 5.4,
+      "blendedPricePerMTok": 2.7,
+      "priceIndex": 57.4,
+      "priceRank": 16,
+      "valueIndex": 48.4,
+      "valueRank": 32
+    },
+    {
+      "rank": 37,
+      "id": "qwen-3-8-max",
+      "model": "Qwen3.8 Max",
+      "organization": "Alibaba",
+      "eci": 64.2,
+      "eciCiLow": null,
+      "eciCiHigh": null,
+      "sixDimAverage": 64.1,
+      "sixDimRank": 37,
+      "releaseDate": "2026-08-03",
+      "accessibility": "Closed weights",
+      "benchmarkCount": 22,
+      "testedDimensions": 6,
+      "dimensions": [
+        {
+          "key": "coding",
+          "score": 64.1,
+          "rank": 38,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 64.1
+            },
+            {
+              "name": "实测项数",
+              "score": 4
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 40.0
+            }
+          ]
+        },
+        {
+          "key": "reasoning",
+          "score": 63.5,
+          "rank": 33,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 63.5
+            },
+            {
+              "name": "实测项数",
+              "score": 7
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 75.0
+            }
+          ]
+        },
+        {
+          "key": "professional",
+          "score": 63.9,
+          "rank": 37,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 63.9
+            },
+            {
+              "name": "实测项数",
+              "score": 4
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 42.9
+            }
+          ]
+        },
+        {
+          "key": "knowledge",
+          "score": 64.9,
+          "rank": 30,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 64.9
+            },
+            {
+              "name": "实测项数",
+              "score": 5
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "value",
+          "score": 48.1,
+          "rank": 34,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "性价比指数",
+              "score": 48.1
+            },
+            {
+              "name": "AIHOT 综合分",
+              "score": 64.2
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 2.7
+            }
+          ]
+        },
+        {
+          "key": "price",
+          "score": 57.4,
+          "rank": 16,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "输入单价 ($/M)",
+              "score": 1.8
+            },
+            {
+              "name": "输出单价 ($/M)",
+              "score": 5.4
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 2.7
+            }
+          ]
+        }
+      ],
+      "inputPricePerMTok": 1.8,
+      "outputPricePerMTok": 5.4,
+      "blendedPricePerMTok": 2.7,
+      "priceIndex": 57.4,
+      "priceRank": 16,
+      "valueIndex": 48.1,
+      "valueRank": 34
+    },
+    {
+      "rank": 38,
+      "id": "muse-ember",
+      "model": "Muse Ember",
+      "organization": "Meta",
+      "eci": 64.0,
+      "eciCiLow": null,
+      "eciCiHigh": null,
+      "sixDimAverage": 64.0,
+      "sixDimRank": 38,
+      "releaseDate": "2026-11-09",
+      "accessibility": "Closed weights",
+      "benchmarkCount": 24,
+      "testedDimensions": 6,
+      "dimensions": [
+        {
+          "key": "coding",
+          "score": 64.5,
+          "rank": 37,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 64.5
+            },
+            {
+              "name": "实测项数",
+              "score": 7
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 80.0
+            }
+          ]
+        },
+        {
+          "key": "reasoning",
+          "score": 62.7,
+          "rank": 35,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 62.7
+            },
+            {
+              "name": "实测项数",
+              "score": 5
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 50.0
+            }
+          ]
+        },
+        {
+          "key": "professional",
+          "score": 66.6,
+          "rank": 28,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 66.6
+            },
+            {
+              "name": "实测项数",
+              "score": 7
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 85.7
+            }
+          ]
+        },
+        {
+          "key": "knowledge",
+          "score": 62.3,
+          "rank": 39,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 62.3
+            },
+            {
+              "name": "实测项数",
+              "score": 3
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 75.0
+            }
+          ]
+        },
+        {
+          "key": "value",
+          "score": 66.0,
+          "rank": 6,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "性价比指数",
+              "score": 66.0
+            },
+            {
+              "name": "AIHOT 综合分",
+              "score": 64.0
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 0.2
+            }
+          ]
+        },
+        {
+          "key": "price",
+          "score": 98.0,
+          "rank": 2,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "输入单价 ($/M)",
+              "score": 0.1
+            },
+            {
+              "name": "输出单价 ($/M)",
+              "score": 0.5
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 0.2
+            }
+          ]
+        }
+      ],
+      "inputPricePerMTok": 0.1,
+      "outputPricePerMTok": 0.5,
+      "blendedPricePerMTok": 0.2,
+      "priceIndex": 98.0,
+      "priceRank": 2,
+      "valueIndex": 66.0,
+      "valueRank": 6
+    },
+    {
+      "rank": 39,
+      "id": "glm-5-3",
+      "model": "GLM-5.3",
+      "organization": "Z.ai",
+      "eci": 64.0,
+      "eciCiLow": null,
+      "eciCiHigh": null,
+      "sixDimAverage": 63.9,
+      "sixDimRank": 39,
+      "releaseDate": "2026-08-18",
+      "accessibility": "Open weights",
+      "benchmarkCount": 34,
+      "testedDimensions": 6,
+      "dimensions": [
+        {
+          "key": "coding",
+          "score": 64.1,
+          "rank": 38,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 64.1
+            },
+            {
+              "name": "实测项数",
+              "score": 8
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 80.0
+            }
+          ]
+        },
+        {
+          "key": "reasoning",
+          "score": 61.9,
+          "rank": 37,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 61.9
+            },
+            {
+              "name": "实测项数",
+              "score": 9
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 87.5
+            }
+          ]
+        },
+        {
+          "key": "professional",
+          "score": 66.6,
+          "rank": 28,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 66.6
+            },
+            {
+              "name": "实测项数",
+              "score": 9
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 71.4
+            }
+          ]
+        },
+        {
+          "key": "knowledge",
+          "score": 63.0,
+          "rank": 38,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "AIHOT 领域评分",
+              "score": 63.0
+            },
+            {
+              "name": "实测项数",
+              "score": 6
+            },
+            {
+              "name": "领域覆盖率",
+              "score": 100.0
+            }
+          ]
+        },
+        {
+          "key": "value",
+          "score": 50.1,
+          "rank": 28,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "性价比指数",
+              "score": 50.1
+            },
+            {
+              "name": "AIHOT 综合分",
+              "score": 64.0
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 1.95
+            }
+          ]
+        },
+        {
+          "key": "price",
+          "score": 62.5,
+          "rank": 11,
+          "scoredCount": 39,
+          "benchmarks": [
+            {
+              "name": "输入单价 ($/M)",
+              "score": 1.2
+            },
+            {
+              "name": "输出单价 ($/M)",
+              "score": 4.2
+            },
+            {
+              "name": "综合单价 ($/M)",
+              "score": 1.95
+            }
+          ]
+        }
+      ],
+      "inputPricePerMTok": 1.2,
+      "outputPricePerMTok": 4.2,
+      "blendedPricePerMTok": 1.95,
+      "priceIndex": 62.5,
+      "priceRank": 11,
+      "valueIndex": 50.1,
+      "valueRank": 28
+    }
+  ],
+  "criteria": {
+    "maxAgeDays": 180,
+    "minReleaseDate": "2026-07-04",
+    "minElo": 64,
+    "minDimensionElo": 60,
+    "minVotes": 15,
+    "requireFullDimensions": true,
+    "candidateCount": 50,
+    "qualifiedCount": 39
+  }
+}

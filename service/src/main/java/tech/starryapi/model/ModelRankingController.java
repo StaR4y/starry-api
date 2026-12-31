@@ -27,6 +27,14 @@ public class ModelRankingController {
                 .body(ApiResponse.ok(config)));
     }
 
+    @GetMapping("/radar")
+    public Mono<ResponseEntity<ApiResponse<ModelRankingDtos.RadarSnapshot>>> radar() {
+        return Mono.fromCallable(modelRankingService::radarSnapshot)
+            .map(snapshot -> ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(ApiResponse.ok(snapshot)));
+    }
+
     @GetMapping("/{benchmark}")
     public Mono<ResponseEntity<ApiResponse<ModelRankingDtos.RankingSnapshot>>> get(@PathVariable String benchmark) {
         return Mono.fromCallable(() -> modelRankingService.snapshot(benchmark))

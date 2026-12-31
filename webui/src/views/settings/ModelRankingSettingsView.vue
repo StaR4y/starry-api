@@ -23,10 +23,17 @@
     maxEntries: 12,
     programbenchUrl: '',
     frontierbenchUrl: '',
+    radarUrl: '',
+    radarMaxAgeDays: 180,
+    radarMinElo: 64,
+    radarMinDimensionElo: 60,
+    radarMinVotes: 15,
+    radarRequireFullDimensions: true,
   });
 
   const labels: Record<ModelRankingBenchmark, string> = {
     programbench: 'ProgramBench',
+    radar: t('模型六维图'),
     frontierbench: 'FrontierBench',
   };
 
@@ -40,6 +47,12 @@
     form.maxEntries = next.maxEntries;
     form.programbenchUrl = next.programbenchUrl;
     form.frontierbenchUrl = next.frontierbenchUrl;
+    form.radarUrl = next.radarUrl ?? '';
+    form.radarMaxAgeDays = next.radarMaxAgeDays ?? 180;
+    form.radarMinElo = next.radarMinElo ?? 64;
+    form.radarMinDimensionElo = next.radarMinDimensionElo ?? 60;
+    form.radarMinVotes = next.radarMinVotes ?? 15;
+    form.radarRequireFullDimensions = next.radarRequireFullDimensions ?? true;
   }
 
   async function load() {
@@ -61,6 +74,12 @@
           maxEntries: form.maxEntries,
           programbenchUrl: form.programbenchUrl.trim(),
           frontierbenchUrl: form.frontierbenchUrl.trim(),
+          radarUrl: form.radarUrl.trim(),
+          radarMaxAgeDays: form.radarMaxAgeDays,
+          radarMinElo: form.radarMinElo,
+          radarMinDimensionElo: form.radarMinDimensionElo,
+          radarMinVotes: form.radarMinVotes,
+          radarRequireFullDimensions: form.radarRequireFullDimensions,
         }),
       );
       ElMessage.success(t('天梯设置已保存'));
@@ -154,12 +173,72 @@
       </section>
 
       <section class="smtp-section">
+        <h3>{{ t('模型六维图上榜前提') }}</h3>
+        <p class="section-hint">
+          {{
+            t('候选模型需同时满足发布时间与能力门槛方可入榜，数值设为 0 表示不限；保存后点击「立即同步」重新生成榜单。')
+          }}
+        </p>
+        <div class="smtp-grid">
+          <el-form-item :label="t('发布时间窗口（天）')">
+            <el-input-number
+              v-model="form.radarMaxAgeDays"
+              :min="0"
+              :max="730"
+              :step="30"
+              controls-position="right"
+              class="criteria-input"
+            />
+          </el-form-item>
+          <el-form-item :label="t('最低综合评分')">
+            <el-input-number
+              v-model="form.radarMinElo"
+              :min="0"
+              :max="2000"
+              :step="1"
+              controls-position="right"
+              class="criteria-input"
+            />
+          </el-form-item>
+          <el-form-item :label="t('单维能力底线')">
+            <el-input-number
+              v-model="form.radarMinDimensionElo"
+              :min="0"
+              :max="2000"
+              :step="1"
+              controls-position="right"
+              class="criteria-input"
+            />
+          </el-form-item>
+          <el-form-item :label="t('最低实测项数 / 票数')">
+            <el-input-number
+              v-model="form.radarMinVotes"
+              :min="0"
+              :max="100000"
+              :step="5"
+              controls-position="right"
+              class="criteria-input"
+            />
+          </el-form-item>
+          <el-form-item :label="t('要求六维评测完整')">
+            <el-switch v-model="form.radarRequireFullDimensions" />
+          </el-form-item>
+        </div>
+      </section>
+
+      <section class="smtp-section">
         <h3>{{ t('数据源') }}</h3>
         <div class="smtp-grid smtp-grid--urls">
           <el-form-item :label="t('ProgramBench 地址')">
             <el-input
               v-model="form.programbenchUrl"
               placeholder="https://raw.githubusercontent.com/..."
+            />
+          </el-form-item>
+          <el-form-item :label="t('模型六维图地址')">
+            <el-input
+              v-model="form.radarUrl"
+              placeholder="https://aihot.news/leaderboard"
             />
           </el-form-item>
           <el-form-item :label="t('FrontierBench 地址')">
@@ -214,7 +293,7 @@
 
   .status-grid {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 12px;
   }
 
@@ -243,6 +322,17 @@
     margin: 12px 0 0;
     font-size: 13px;
     color: var(--kp-danger);
+  }
+
+  .section-hint {
+    margin: -6px 0 14px;
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--kp-text-muted);
+  }
+
+  .criteria-input {
+    width: 100%;
   }
 
   @media (max-width: 720px) {

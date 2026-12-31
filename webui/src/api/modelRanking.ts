@@ -2,7 +2,8 @@
 import http, { unwrap } from '@/utils/http';
 import type {
   ApiResponse,
-  ModelRankingBenchmark,
+  ModelRadarSnapshot,
+  ModelRankingBoardBenchmark,
   ModelRankingPublicConfig,
   ModelRankingSettings,
   ModelRankingSnapshot,
@@ -15,9 +16,14 @@ export const modelRankingApi = {
       http.get<ApiResponse<ModelRankingPublicConfig>>('/system/model-ranking', { timeout: 5_000 }),
     );
   },
-  public(benchmark: ModelRankingBenchmark) {
+  public(benchmark: ModelRankingBoardBenchmark) {
     return unwrap<ModelRankingSnapshot>(
       http.get<ApiResponse<ModelRankingSnapshot>>(`/system/model-ranking/${benchmark}`),
+    );
+  },
+  radar() {
+    return unwrap<ModelRadarSnapshot>(
+      http.get<ApiResponse<ModelRadarSnapshot>>('/system/model-ranking/radar'),
     );
   },
   settings() {

@@ -76,6 +76,7 @@ class SystemMaintenanceWebFilterTest {
             "/system/model-catalog-display",
             "/system/model-ranking",
             "/system/model-ranking/programbench",
+            "/system/model-ranking/radar",
             "/health",
             "/v1/health",
             "/actuator/health",

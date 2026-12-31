@@ -117,9 +117,18 @@ starry:
     cache-dir: ${STARRY_MODEL_RANKING_DIR:${user.home}/.starry-api/model-ranking}
     refresh-cron: ${STARRY_MODEL_RANKING_REFRESH_CRON:0 40 4 * * *}
     max-bytes: ${STARRY_MODEL_RANKING_MAX_BYTES:1048576}
+    radar-max-bytes: ${STARRY_MODEL_RANKING_RADAR_MAX_BYTES:8388608}
     max-entries: ${STARRY_MODEL_RANKING_MAX_ENTRIES:12}
+    radar-max-models: ${STARRY_MODEL_RANKING_RADAR_MAX_MODELS:40}
     programbench-url: ${STARRY_MODEL_RANKING_PROGRAMBENCH_URL:https://raw.githubusercontent.com/StaR4y/ai-benchmark-ranking/main/data/programbench.json}
     frontierbench-url: ${STARRY_MODEL_RANKING_FRONTIERBENCH_URL:https://raw.githubusercontent.com/StaR4y/ai-benchmark-ranking/main/data/frontierbench.json}
+    radar-url: ${STARRY_MODEL_RANKING_RADAR_URL:https://aihot.news/leaderboard}
+    radar-metadata-url: ${STARRY_MODEL_RANKING_RADAR_METADATA_URL:https://openrouter.ai/api/v1/models}
+    radar-max-age-days: ${STARRY_MODEL_RANKING_RADAR_MAX_AGE_DAYS:180}
+    radar-min-elo: ${STARRY_MODEL_RANKING_RADAR_MIN_ELO:64}
+    radar-min-dimension-elo: ${STARRY_MODEL_RANKING_RADAR_MIN_DIMENSION_ELO:60}
+    radar-min-votes: ${STARRY_MODEL_RANKING_RADAR_MIN_VOTES:15}
+    radar-require-full-dimensions: ${STARRY_MODEL_RANKING_RADAR_REQUIRE_FULL_DIMENSIONS:true}
   account-allocation:
     maintenance-enabled: ${STARRY_ACCOUNT_ALLOCATION_MAINTENANCE_ENABLED:true}
     maintenance-cron: ${STARRY_ACCOUNT_ALLOCATION_MAINTENANCE_CRON:0 35 * * * *}

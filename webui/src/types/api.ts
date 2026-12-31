@@ -289,7 +289,8 @@ export interface SystemStatus {
   checkedAt: string;
 }
 
-export type ModelRankingBenchmark = 'programbench' | 'frontierbench';
+export type ModelRankingBoardBenchmark = 'programbench' | 'frontierbench';
+export type ModelRankingBenchmark = ModelRankingBoardBenchmark | 'radar';
 
 export interface ModelRankingEntry {
   rank: number;
@@ -301,11 +302,77 @@ export interface ModelRankingEntry {
 }
 
 export interface ModelRankingSnapshot {
-  benchmark: ModelRankingBenchmark;
+  benchmark: ModelRankingBoardBenchmark;
   title: string;
   sourceUrl: string | null;
   fetchedAt: string | null;
   entries: ModelRankingEntry[];
+}
+
+export interface ModelRadarDimensionMeta {
+  key: string;
+  label: string;
+  description: string;
+  cohortAverage: number;
+  scoredCount: number;
+}
+
+export interface ModelRadarBenchmarkScore {
+  name: string;
+  score: number;
+}
+
+export interface ModelRadarDimensionScore {
+  key: string;
+  score: number | null;
+  rank: number | null;
+  scoredCount: number;
+  benchmarks: ModelRadarBenchmarkScore[];
+}
+
+export interface ModelRadarModelEntry {
+  rank: number;
+  id: string;
+  model: string;
+  organization: string;
+  eci: number;
+  eciCiLow: number | null;
+  eciCiHigh: number | null;
+  sixDimAverage: number | null;
+  sixDimRank: number | null;
+  releaseDate: string | null;
+  accessibility: string;
+  benchmarkCount: number;
+  testedDimensions: number;
+  dimensions: ModelRadarDimensionScore[];
+  inputPricePerMTok?: number | null;
+  outputPricePerMTok?: number | null;
+  blendedPricePerMTok?: number | null;
+  priceIndex?: number | null;
+  priceRank?: number | null;
+  valueIndex?: number | null;
+  valueRank?: number | null;
+}
+
+export interface ModelRadarCriteria {
+  maxAgeDays: number;
+  minReleaseDate: string | null;
+  minElo: number;
+  minDimensionElo: number;
+  minVotes: number;
+  requireFullDimensions: boolean;
+  candidateCount: number;
+  qualifiedCount: number;
+}
+
+export interface ModelRadarSnapshot {
+  benchmark: 'radar';
+  title: string;
+  sourceUrl: string | null;
+  fetchedAt: string | null;
+  dimensions: ModelRadarDimensionMeta[];
+  models: ModelRadarModelEntry[];
+  criteria?: ModelRadarCriteria | null;
 }
 
 export interface ModelRankingBenchmarkStatus {
@@ -328,6 +395,12 @@ export interface ModelRankingSettings {
   maxEntries: number;
   programbenchUrl: string;
   frontierbenchUrl: string;
+  radarUrl: string;
+  radarMaxAgeDays: number;
+  radarMinElo: number;
+  radarMinDimensionElo: number;
+  radarMinVotes: number;
+  radarRequireFullDimensions: boolean;
   lastError: string | null;
   benchmarks: ModelRankingBenchmarkStatus[];
 }
@@ -338,6 +411,12 @@ export interface UpdateModelRankingSettingsRequest {
   maxEntries?: number;
   programbenchUrl?: string;
   frontierbenchUrl?: string;
+  radarUrl?: string;
+  radarMaxAgeDays?: number;
+  radarMinElo?: number;
+  radarMinDimensionElo?: number;
+  radarMinVotes?: number;
+  radarRequireFullDimensions?: boolean;
   refreshNow?: boolean;
 }
 
