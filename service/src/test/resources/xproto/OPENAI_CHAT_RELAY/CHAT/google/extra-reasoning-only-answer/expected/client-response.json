@@ -12,6 +12,7 @@
     {"data":{"id":"chatcmpl-<id>","object":"chat.completion.chunk","created":0,"model":"gemini-2.5-pro","choices":[{"index":0,"delta":{"role":"assistant","reasoning_content":"Let me think about this."},"finish_reason":null}]}},
     {"data":{"id":"chatcmpl-<id>","object":"chat.completion.chunk","created":0,"model":"gemini-2.5-pro","choices":[{"index":0,"delta":{"role":"assistant","content":""},"finish_reason":null}]}},
     {"data":{"id":"chatcmpl-<id>","object":"chat.completion.chunk","created":0,"model":"gemini-2.5-pro","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}},
+    {"data":{"id":"chatcmpl-<id>","object":"chat.completion.chunk","created":0,"model":"gemini-2.5-pro","choices":[],"usage":{"prompt_tokens":1200,"completion_tokens":12,"total_tokens":1212,"prompt_tokens_details":{"cached_tokens":0},"completion_tokens_details":{"reasoning_tokens":0}}}},
     {"data":"[DONE]"}
   ]
 }

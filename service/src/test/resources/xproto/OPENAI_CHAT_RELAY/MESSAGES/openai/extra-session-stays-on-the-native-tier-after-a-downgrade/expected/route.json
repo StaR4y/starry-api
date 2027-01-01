@@ -16,7 +16,7 @@
       "error": "Source error 503 (server_error)"
     },
     {
-      "account": "anthropic-1",
+      "account": "openai-1",
       "tier": "openai:native",
       "dispatch": "NATIVE",
       "wireModel": null,

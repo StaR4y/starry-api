@@ -16,7 +16,7 @@
       "error": "Source error 400 (context_length_exceeded)"
     },
     {
-      "account": "anthropic-1",
+      "account": "openai-1",
       "tier": "openai:native",
       "dispatch": "NATIVE",
       "wireModel": null,

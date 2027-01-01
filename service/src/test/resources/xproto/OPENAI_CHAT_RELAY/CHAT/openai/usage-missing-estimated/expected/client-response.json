@@ -11,6 +11,7 @@
   "events": [
     {"data":{"id":"chatcmpl-<id>","object":"chat.completion.chunk","created":0,"model":"gpt-5.5","choices":[{"index":0,"delta":{"role":"assistant","content":"Hello from the relay (gpt)."},"finish_reason":null}]}},
     {"data":{"id":"chatcmpl-<id>","object":"chat.completion.chunk","created":0,"model":"gpt-5.5","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}},
+    {"data":{"id":"chatcmpl-<id>","object":"chat.completion.chunk","created":0,"model":"gpt-5.5","choices":[],"usage":{"prompt_tokens":1263,"completion_tokens":8,"total_tokens":1271,"prompt_tokens_details":{"cached_tokens":0},"completion_tokens_details":{"reasoning_tokens":0}}}},
     {"data":"[DONE]"}
   ]
 }

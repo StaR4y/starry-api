@@ -16,7 +16,7 @@
       "error": "The source's stream ended before the answer was complete"
     },
     {
-      "account": "anthropic-1",
+      "account": "openai-1",
       "tier": "openai:native",
       "dispatch": "NATIVE",
       "wireModel": null,

@@ -16,7 +16,7 @@
       "error": "Source error 402 (insufficient_quota)"
     },
     {
-      "account": "anthropic-1",
+      "account": "openai-1",
       "tier": "openai:native",
       "dispatch": "NATIVE",
       "wireModel": null,

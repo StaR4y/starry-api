@@ -16,7 +16,7 @@
       "error": "The source returned data that is not a completion"
     },
     {
-      "account": "anthropic-1",
+      "account": "openai-1",
       "tier": "openai:native",
       "dispatch": "NATIVE",
       "wireModel": null,

@@ -12,6 +12,7 @@
     {"data":{"id":"chatcmpl-<id>","object":"chat.completion.chunk","created":0,"model":"claude-sonnet-4.5","choices":[{"index":0,"delta":{"role":"assistant","content":"Let me read it."},"finish_reason":null}]}},
     {"data":{"id":"chatcmpl-<id>","object":"chat.completion.chunk","created":0,"model":"claude-sonnet-4.5","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_jDlvWo7dSQIRaTiADvEXvt8K","type":"function","function":{"name":"read","arguments":"{\"filePath\":\"/nonexistent/starry-p5-05.txt\"}"}}]},"finish_reason":null}]}},
     {"data":{"id":"chatcmpl-<id>","object":"chat.completion.chunk","created":0,"model":"claude-sonnet-4.5","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}},
+    {"data":{"id":"chatcmpl-<id>","object":"chat.completion.chunk","created":0,"model":"claude-sonnet-4.5","choices":[],"usage":{"prompt_tokens":1300,"completion_tokens":40,"total_tokens":1340,"prompt_tokens_details":{"cached_tokens":0},"completion_tokens_details":{"reasoning_tokens":0}}}},
     {"data":"[DONE]"}
   ]
 }
