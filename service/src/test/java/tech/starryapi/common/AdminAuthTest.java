@@ -30,6 +30,25 @@ class AdminAuthTest {
             .isInstanceOfSatisfying(ApiException.class, exception -> {
                 assertThat(exception.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
                 assertThat(exception.getCode()).isEqualTo("FIRST_LOGIN_PASSWORD_CHANGE_REQUIRED");
+                assertThat(exception.getMessage()).isEqualTo(
+                    "Login succeeded, but the initial password must be changed with POST /auth/password before continuing"
+                );
+            });
+    }
+
+    @Test
+    void firstLoginMessageDoesNotAssumeAnAdministrator() {
+        AdminSessionService sessionService = Mockito.mock(AdminSessionService.class);
+        when(sessionService.verify("adm-user-first"))
+            .thenReturn(new AdminPrincipal("user-2", "alice", "USER", Instant.now().plusSeconds(60), true));
+        AdminAuth auth = new AdminAuth(new ProxyProperties(), sessionService);
+
+        assertThatThrownBy(() -> auth.verify(exchange("adm-user-first")))
+            .isInstanceOfSatisfying(ApiException.class, exception -> {
+                assertThat(exception.getCode()).isEqualTo("FIRST_LOGIN_PASSWORD_CHANGE_REQUIRED");
+                assertThat(exception.getMessage())
+                    .isEqualTo("Login succeeded, but the initial password must be changed with POST /auth/password before continuing")
+                    .doesNotContain("admin");
             });
     }
 

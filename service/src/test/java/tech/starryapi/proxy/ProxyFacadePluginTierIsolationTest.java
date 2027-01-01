@@ -575,7 +575,9 @@ class ProxyFacadePluginTierIsolationTest {
 
         String outcome = ask(entry, "workbuddy-glm-5.2");
 
-        assertThat(outcome).isEqualTo("ApiException 503 UPSTREAM_ERROR");
+        // Isolation may refuse before dispatch (no account of this custom vendor) or at send time (plugin model met
+        // another account). Either way the prompt must not leave the gateway.
+        assertThat(outcome).isIn("ApiException 503 UPSTREAM_ERROR", "ApiException 503 NO_AVAILABLE_ACCOUNT");
         assertThat(dispatched).as("the prompt was sent to nobody").isEmpty();
     }
 
@@ -583,11 +585,14 @@ class ProxyFacadePluginTierIsolationTest {
     @MethodSource("entries")
     void withNoAccountThatPointsAtAPluginARequestForAPluginModelGoesWhereAnyModelOfNoKnownVendorDoes(String entry) {
         // Nothing in the host says the model is a plugin's: no plugin has run here and none of its accounts exists.
-        serve(SourceTierSnapshot.EMPTY, relayAccount("relay-1", "OpenRouter"), kiroAccount("kiro-1"), anthropicKey("anthropic-1"),
+        serve(SourceTierSnapshot.EMPTY, relayAccount("relay-1", "OpenRouter"),
+            relayAccount("generic-1", "OpenAI-compatible"), kiroAccount("kiro-1"), anthropicKey("anthropic-1"),
             officialOpenAi("openai-1"));
 
         ask(entry, "workbuddy-glm-5.2");
 
-        assertThat(dispatched).hasSize(1).noneMatch(sent -> sent.startsWith("wb-"));
+        assertThat(dispatched).hasSize(1)
+            .allMatch(sent -> sent.contains("generic-1"))
+            .noneMatch(sent -> sent.contains("wb-") || sent.contains("relay-1"));
     }
 }

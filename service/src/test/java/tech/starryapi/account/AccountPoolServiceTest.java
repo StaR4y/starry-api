@@ -519,6 +519,49 @@ class AccountPoolServiceTest {
     }
 
     @Test
+    void customCatalogVendorWithoutDedicatedAccountsDoesNotUseAnotherCustomVendor() {
+        ProxyAccountRepository repository = mock(ProxyAccountRepository.class);
+        ProxyAccountEntity kimi = openAiPoolAccount("kimi-key");
+        kimi.setProvider("Kimi");
+        kimi.setBaseUrl("https://api.moonshot.cn/v1");
+        when(repository.findAllByEnabledTrue()).thenReturn(Flux.just(kimi));
+
+        AccountPoolService service = new AccountPoolService(repository, null, new ProxyProperties());
+        service.refreshCache().block();
+
+        AccountPoolRequestContext glmContext = new AccountPoolRequestContext(
+            "req-glm", "glm-5.4", "glm-5.4", AccountPlatforms.OPENAI_COMPATIBLE_PROVIDER, null, null, "GLM"
+        );
+
+        assertThatThrownBy(() -> service.selectOpenAiCompatibleAccountForPool("session-1", glmContext).block())
+            .isInstanceOfSatisfying(ApiException.class, error ->
+                assertThat(error.getCode()).isEqualTo("NO_AVAILABLE_ACCOUNT"));
+    }
+
+    @Test
+    void customCatalogVendorWithoutDedicatedAccountsMayUseGenericCompatibleAccount() {
+        ProxyAccountRepository repository = mock(ProxyAccountRepository.class);
+        ProxyAccountEntity generic = openAiPoolAccount("generic-compatible");
+        generic.setProvider(AccountPlatforms.OPENAI_COMPATIBLE_PROVIDER);
+        generic.setBaseUrl("https://gateway.example/v1");
+        ProxyAccountEntity kimi = openAiPoolAccount("kimi-key");
+        kimi.setProvider("Kimi");
+        kimi.setBaseUrl("https://api.moonshot.cn/v1");
+        when(repository.findAllByEnabledTrue()).thenReturn(Flux.just(kimi, generic));
+
+        AccountPoolService service = new AccountPoolService(repository, null, new ProxyProperties());
+        service.refreshCache().block();
+
+        AccountPoolRequestContext glmContext = new AccountPoolRequestContext(
+            "req-glm", "glm-5.4", "glm-5.4", AccountPlatforms.OPENAI_COMPATIBLE_PROVIDER, null, null, "GLM"
+        );
+
+        assertThat(service.selectOpenAiCompatibleAccountForPool("session-1", glmContext).block())
+            .extracting(ProxyAccountEntity::getAccountId)
+            .isEqualTo("generic-compatible");
+    }
+
+    @Test
     void contextScopedAffinityUsesTheSameKeyForCommitAndReadWithoutOscillation() {
         ProxyAccountRepository repository = mock(ProxyAccountRepository.class);
         ProxyAccountEntity first = openAiPoolAccount("openai-main");

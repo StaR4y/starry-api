@@ -27,7 +27,7 @@ public class AdminAuth {
             throw new ApiException(
                 HttpStatus.FORBIDDEN,
                 "FIRST_LOGIN_PASSWORD_CHANGE_REQUIRED",
-                "Login succeeded, but the default admin password must be changed with POST /auth/password before using admin APIs"
+                "Login succeeded, but the initial password must be changed with POST /auth/password before continuing"
             );
         }
         return principal;

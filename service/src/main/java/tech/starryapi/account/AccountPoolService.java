@@ -77,6 +77,7 @@ public class AccountPoolService {
     private volatile Mono<Void> inFlightCacheRefresh;
     private long inFlightCacheRefreshGeneration;
     private volatile SwitchedOffAccounts switchedOffRead = SwitchedOffAccounts.STALE;
+    private final AccountHealthRecorder healthRecorder;
 
     public AccountPoolService(
         ProxyAccountRepository repository,
@@ -175,6 +176,7 @@ public class AccountPoolService {
             .maximumSize(Math.max(1, properties.getSessionAffinityMaximumSize()))
             .expireAfterAccess(positiveAffinityTtl(properties.getSessionAffinityTtl()))
             .build();
+        this.healthRecorder = new AccountHealthRecorder(template, properties, this::updateCachedAccount);
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -741,27 +743,7 @@ public class AccountPoolService {
             vendorScoped,
             "No available OpenAI-compatible upstream account",
             context
-        ).onErrorResume(
-            error -> error instanceof ApiException api
-                && "NO_AVAILABLE_ACCOUNT".equals(api.getCode())
-                && !hasDedicatedCompatibleVendorAccount(catalogVendor),
-            error -> selectAccount(
-                sessionHint,
-                base,
-                "No available OpenAI-compatible upstream account",
-                context,
-                null,
-                false
-            )
         );
-    }
-
-    private boolean hasDedicatedCompatibleVendorAccount(String catalogVendor) {
-        return !cachedAccountsSnapshot(
-            PoolCell.OPENAI_COMPATIBLE.predicate()
-                .and(account -> AccountPlatforms.isCustomOpenAiCompatibleAccount(account)
-                    && PlatformModelCatalogSupport.sameCatalogProvider(account.getProvider(), catalogVendor))
-        ).isEmpty();
     }
 
     /**
@@ -1128,115 +1110,11 @@ public class AccountPoolService {
         long tokens,
         AccountPoolRequestContext context
     ) {
-        long safeTokens = Math.max(tokens, 0);
-        Instant totalQuotaResetAt = nextTotalQuotaResetAt();
-        String sql = """
-            UPDATE proxy_accounts
-            SET request_count = request_count + 1,
-                error_count = 0,
-                quota_used = CASE
-                    WHEN quota_reset_at IS NOT NULL AND quota_reset_at <= CURRENT_TIMESTAMP
-                        THEN :tokens
-                    ELSE COALESCE(quota_used, 0) + :tokens
-                END,
-                quota_reset_at = CASE
-                    WHEN quota_reset_at IS NOT NULL AND quota_reset_at <= CURRENT_TIMESTAMP
-                        THEN :totalQuotaResetAt
-                    ELSE quota_reset_at
-                END,
-                quota_5h_used = CASE
-                    WHEN quota_5h_reset_at IS NULL OR quota_5h_reset_at <= CURRENT_TIMESTAMP
-                        THEN :tokens
-                    ELSE COALESCE(quota_5h_used, 0) + :tokens
-                END,
-                quota_5h_reset_at = CASE
-                    WHEN quota_5h_reset_at IS NULL OR quota_5h_reset_at <= CURRENT_TIMESTAMP
-                        THEN CURRENT_TIMESTAMP + INTERVAL '5 hours'
-                    ELSE quota_5h_reset_at
-                END,
-                quota_7d_used = CASE
-                    WHEN quota_7d_reset_at IS NULL OR quota_7d_reset_at <= CURRENT_TIMESTAMP
-                        THEN :tokens
-                    ELSE COALESCE(quota_7d_used, 0) + :tokens
-                END,
-                quota_7d_reset_at = CASE
-                    WHEN quota_7d_reset_at IS NULL OR quota_7d_reset_at <= CURRENT_TIMESTAMP
-                        THEN CURRENT_TIMESTAMP + INTERVAL '7 days'
-                    ELSE quota_7d_reset_at
-                END,
-                last_used_at = CURRENT_TIMESTAMP,
-                updated_at = clock_timestamp()
-            WHERE account_id = :accountId
-            RETURNING *
-            """;
-        return template.getDatabaseClient().sql(sql)
-            .bind("tokens", safeTokens)
-            .bind("totalQuotaResetAt", totalQuotaResetAt)
-            .bind("accountId", accountId)
-            .map((row, metadata) -> template.getConverter().read(ProxyAccountEntity.class, row, metadata))
-            .one()
-            .doOnNext(this::updateCachedAccount)
-            .then();
+        return healthRecorder.recordSuccess(accountId, tokens);
     }
 
     public Mono<Void> recordTestSuccess(String accountId, long tokens, boolean updateStatus) {
-        if (!updateStatus) {
-            return recordSuccess(accountId, tokens);
-        }
-        long safeTokens = Math.max(tokens, 0);
-        Instant totalQuotaResetAt = nextTotalQuotaResetAt();
-        String sql = """
-            UPDATE proxy_accounts
-            SET request_count = request_count + 1,
-                error_count = 0,
-                quota_used = CASE
-                    WHEN quota_reset_at IS NOT NULL AND quota_reset_at <= CURRENT_TIMESTAMP
-                        THEN :tokens
-                    ELSE COALESCE(quota_used, 0) + :tokens
-                END,
-                quota_reset_at = CASE
-                    WHEN quota_reset_at IS NOT NULL AND quota_reset_at <= CURRENT_TIMESTAMP
-                        THEN :totalQuotaResetAt
-                    ELSE quota_reset_at
-                END,
-                quota_5h_used = CASE
-                    WHEN quota_5h_reset_at IS NULL OR quota_5h_reset_at <= CURRENT_TIMESTAMP
-                        THEN :tokens
-                    ELSE COALESCE(quota_5h_used, 0) + :tokens
-                END,
-                quota_5h_reset_at = CASE
-                    WHEN quota_5h_reset_at IS NULL OR quota_5h_reset_at <= CURRENT_TIMESTAMP
-                        THEN CURRENT_TIMESTAMP + INTERVAL '5 hours'
-                    ELSE quota_5h_reset_at
-                END,
-                quota_7d_used = CASE
-                    WHEN quota_7d_reset_at IS NULL OR quota_7d_reset_at <= CURRENT_TIMESTAMP
-                        THEN :tokens
-                    ELSE COALESCE(quota_7d_used, 0) + :tokens
-                END,
-                quota_7d_reset_at = CASE
-                    WHEN quota_7d_reset_at IS NULL OR quota_7d_reset_at <= CURRENT_TIMESTAMP
-                        THEN CURRENT_TIMESTAMP + INTERVAL '7 days'
-                    ELSE quota_7d_reset_at
-                END,
-                enabled = TRUE,
-                quota_exhausted_at = NULL,
-                suspended_at = NULL,
-                suspend_reason = NULL,
-                suspend_message = NULL,
-                last_used_at = CURRENT_TIMESTAMP,
-                updated_at = clock_timestamp()
-            WHERE account_id = :accountId
-            RETURNING *
-            """;
-        return template.getDatabaseClient().sql(sql)
-            .bind("tokens", safeTokens)
-            .bind("totalQuotaResetAt", totalQuotaResetAt)
-            .bind("accountId", accountId)
-            .map((row, metadata) -> template.getConverter().read(ProxyAccountEntity.class, row, metadata))
-            .one()
-            .doOnNext(this::updateCachedAccount)
-            .then();
+        return healthRecorder.recordTestSuccess(accountId, tokens, updateStatus);
     }
 
     public Mono<Void> recordError(String accountId, UpstreamErrorType type, Integer statusCode) {
@@ -1249,34 +1127,7 @@ public class AccountPoolService {
         Integer statusCode,
         boolean rateLimitIsQuota
     ) {
-        if (type == UpstreamErrorType.FATAL) {
-            return Mono.empty();
-        }
-        String sql = """
-            UPDATE proxy_accounts
-            SET error_count = COALESCE(error_count, 0) + 1,
-                quota_exhausted_at = CASE WHEN :quotaError THEN CURRENT_TIMESTAMP ELSE quota_exhausted_at END,
-                -- Without a reset time the exhausted window never ends (NULL counts as "still active"), so the
-                -- account would stay out of rotation until someone re-enables it by hand.
-                quota_reset_at = CASE
-                    WHEN :quotaError AND (quota_reset_at IS NULL OR quota_reset_at <= CURRENT_TIMESTAMP)
-                        THEN :totalQuotaResetAt
-                    ELSE quota_reset_at
-                END,
-                last_used_at = CURRENT_TIMESTAMP,
-                updated_at = clock_timestamp()
-            WHERE account_id = :accountId
-            RETURNING *
-            """;
-        boolean quotaError = isQuotaStatus(statusCode, rateLimitIsQuota);
-        return template.getDatabaseClient().sql(sql)
-            .bind("quotaError", quotaError)
-            .bind("totalQuotaResetAt", nextTotalQuotaResetAt())
-            .bind("accountId", accountId)
-            .map((row, metadata) -> template.getConverter().read(ProxyAccountEntity.class, row, metadata))
-            .one()
-            .doOnNext(this::updateCachedAccount)
-            .then();
+        return healthRecorder.recordError(accountId, type, statusCode, rateLimitIsQuota);
     }
 
     public Mono<RequestFailureRecord> recordRequestFailure(
@@ -1316,65 +1167,9 @@ public class AccountPoolService {
         boolean rateLimitIsQuota,
         AccountPoolRequestContext context
     ) {
-        Instant now = Instant.now();
-        boolean quotaFailure = isQuotaStatus(statusCode, rateLimitIsQuota);
-        boolean authFailure = isAuthStatus(statusCode) && type == UpstreamErrorType.FATAL;
-        boolean suspended = authFailure;
-        boolean circuitScopedFailure = context != null
-            && poolPolicyService != null
-            && poolPolicyService.isActive(context)
-            && isCircuitBreakerFailure(type, statusCode);
-        String sql = """
-            UPDATE proxy_accounts
-            SET error_count = CASE
-                    WHEN :circuitScopedFailure
-                        AND LOWER(COALESCE(pool_tier, 'primary')) NOT IN ('secondary', '2', 'level2')
-                        THEN COALESCE(error_count, 0)
-                    ELSE COALESCE(error_count, 0) + 1
-                END,
-                last_used_at = :now,
-                enabled = CASE WHEN :suspended THEN FALSE ELSE enabled END,
-                quota_exhausted_at = CASE
-                    WHEN :quotaFailure THEN :now
-                    WHEN :authFailure THEN NULL
-                    ELSE quota_exhausted_at
-                END,
-                quota_reset_at = CASE
-                    WHEN :quotaFailure AND (quota_reset_at IS NULL OR quota_reset_at <= :now)
-                        THEN :totalQuotaResetAt
-                    ELSE quota_reset_at
-                END,
-                suspended_at = CASE WHEN :suspended THEN :now ELSE suspended_at END,
-                suspend_reason = CASE
-                    WHEN :quotaFailure THEN 'QUOTA_EXHAUSTED'
-                    WHEN :authFailure THEN 'AUTH_FAILED'
-                    ELSE suspend_reason
-                END,
-                suspend_message = CASE WHEN :suspended THEN :message ELSE suspend_message END,
-                updated_at = clock_timestamp()
-            WHERE account_id = :accountId
-            RETURNING *
-            """;
-        var spec = template.getDatabaseClient().sql(sql)
-            .bind("now", now)
-            .bind("totalQuotaResetAt", nextTotalQuotaResetAt())
-            .bind("suspended", suspended)
-            .bind("quotaFailure", quotaFailure)
-            .bind("authFailure", authFailure)
-            .bind("circuitScopedFailure", circuitScopedFailure)
-            .bind("accountId", accountId);
-        spec = message == null ? spec.bindNull("message", String.class) : spec.bind("message", message);
-        Mono<RequestFailureRecord> update = spec
-            .map((row, metadata) -> template.getConverter().read(ProxyAccountEntity.class, row, metadata))
-            .one()
-            .doOnNext(this::updateCachedAccount)
-            .map(updated -> new RequestFailureRecord(
-                updated.getAccountId(),
-                Optional.ofNullable(updated.getErrorCount()).orElse(0),
-                statusCode,
-                suspended
-            ));
-        return update;
+        return healthRecorder.recordRequestFailure(
+            accountId, type, statusCode, message, rateLimitIsQuota, context, poolPolicyService
+        );
     }
 
     public Mono<Void> recordTestFailure(
@@ -1412,76 +1207,9 @@ public class AccountPoolService {
         boolean rateLimitIsQuota,
         boolean credentialWordsDisable
     ) {
-        if (!updateStatus || (Integer.valueOf(429).equals(statusCode) && !rateLimitIsQuota)) {
-            return recordError(accountId, type, statusCode, rateLimitIsQuota);
-        }
-        Instant now = Instant.now();
-        boolean quotaFailure = isQuotaStatus(statusCode, rateLimitIsQuota);
-        boolean permanentCredentialFailure = credentialWordsDisable && isAuthStatus(statusCode)
-            && hasPermanentCredentialEvidence(message);
-        String sql = """
-            UPDATE proxy_accounts
-            SET error_count = COALESCE(error_count, 0) + 1,
-                last_used_at = :now,
-                enabled = CASE WHEN :permanentCredentialFailure THEN FALSE ELSE enabled END,
-                quota_exhausted_at = CASE
-                    WHEN :quotaFailure THEN :now
-                    WHEN :permanentCredentialFailure THEN NULL
-                    ELSE quota_exhausted_at
-                END,
-                quota_reset_at = CASE
-                    WHEN :quotaFailure AND (quota_reset_at IS NULL OR quota_reset_at <= :now)
-                        THEN :totalQuotaResetAt
-                    ELSE quota_reset_at
-                END,
-                suspended_at = CASE WHEN :permanentCredentialFailure THEN :now ELSE suspended_at END,
-                suspend_reason = CASE
-                    WHEN :quotaFailure THEN 'QUOTA_EXHAUSTED'
-                    WHEN :permanentCredentialFailure THEN 'AUTH_FAILED'
-                    ELSE suspend_reason
-                END,
-                suspend_message = CASE
-                    WHEN :permanentCredentialFailure THEN :message
-                    ELSE suspend_message
-                END,
-                updated_at = clock_timestamp()
-            WHERE account_id = :accountId
-            RETURNING *
-            """;
-        var spec = template.getDatabaseClient().sql(sql)
-            .bind("now", now)
-            .bind("totalQuotaResetAt", nextTotalQuotaResetAt())
-            .bind("quotaFailure", quotaFailure)
-            .bind("permanentCredentialFailure", permanentCredentialFailure)
-            .bind("accountId", accountId);
-        spec = message == null ? spec.bindNull("message", String.class) : spec.bind("message", message);
-        return spec
-            .map((row, metadata) -> template.getConverter().read(ProxyAccountEntity.class, row, metadata))
-            .one()
-            .doOnNext(this::updateCachedAccount)
-            .then();
-    }
-
-    private boolean isQuotaStatus(Integer statusCode, boolean rateLimitIsQuota) {
-        return statusCode != null && (statusCode == 402 || (statusCode == 429 && rateLimitIsQuota));
-    }
-
-    private boolean isAuthStatus(Integer statusCode) {
-        return statusCode != null && (statusCode == 401 || statusCode == 403);
-    }
-
-    private boolean hasPermanentCredentialEvidence(String message) {
-        if (message == null || message.isBlank()) {
-            return false;
-        }
-        String normalized = message.toLowerCase(Locale.ROOT);
-        return normalized.contains("token_revoked")
-            || normalized.contains("token revoked")
-            || normalized.contains("token_invalidated")
-            || normalized.contains("organization disabled")
-            || normalized.contains("account disabled")
-            || normalized.contains("credential has been revoked")
-            || normalized.contains("access permanently revoked");
+        return healthRecorder.recordTestFailure(
+            accountId, type, statusCode, message, updateStatus, rateLimitIsQuota, credentialWordsDisable
+        );
     }
 
     public static boolean isCircuitBreakerFailure(UpstreamErrorType type, Integer statusCode) {
@@ -1840,11 +1568,6 @@ public class AccountPoolService {
             return false;
         }
         return resetAt == null || resetAt.isAfter(now);
-    }
-
-    private Instant nextTotalQuotaResetAt() {
-        Duration reset = Optional.ofNullable(properties.getQuotaReset()).orElse(Duration.ofHours(1));
-        return Instant.now().plus(reset);
     }
 
     private synchronized void clearSelectionState() {

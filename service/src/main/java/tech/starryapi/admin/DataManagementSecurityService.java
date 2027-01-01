@@ -328,6 +328,7 @@ public class DataManagementSecurityService {
                 return recoverFromConfiguredKeyFile();
             });
         } catch (Exception exception) {
+            log.error("Configured data management recovery failed", exception);
             lockSnapshot = LockSnapshot.closedForFailure();
             result = new RecoveryResult(recoveryIncident(
                 DataManagementSecurityIncident.Type.RECOVERY_FAILED,

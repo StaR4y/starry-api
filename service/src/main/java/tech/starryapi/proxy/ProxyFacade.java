@@ -6,7 +6,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -183,6 +182,9 @@ public class ProxyFacade {
     @Autowired(required = false)
     private PluginVendorRouting pluginVendors;
 
+    private final ProxyRouteResolver routeResolver;
+    private final UpstreamDispatcher upstreamDispatcher;
+
     public ProxyFacade(
         ApiKeyService apiKeyService,
         AccountPoolService accountPoolService,
@@ -232,6 +234,16 @@ public class ProxyFacade {
         this.admissionStore = AccountAdmissionStore.permissive();
         this.openAiResponseOwnerStore = null;
         this.tierRuntime = TierRuntime.disabled();
+        this.routeResolver = new ProxyRouteResolver(modelCatalog, () -> this.pluginVendors);
+        this.upstreamDispatcher = new UpstreamDispatcher(
+            payloadFactory,
+            upstreamClient,
+            openAiUpstreamClient,
+            openAiRequestAdapter,
+            anthropicUpstreamClient,
+            this.routeResolver,
+            () -> this.pluginVendors
+        );
     }
 
     public ProxyFacade(
@@ -1668,7 +1680,7 @@ public class ProxyFacade {
 
     /** The Chat, Messages and Gemini entries: a request that names no output limit is held to {@link RequestBounds#FALLBACK_OUTPUT_TOKENS}. */
     private JsonNode boundedBillingRequest(JsonNode request, boolean responses) {
-        return boundedBillingRequest(request, responses, RequestBounds.FALLBACK_OUTPUT_TOKENS);
+        return ProxyRequestShaper.boundedBillingRequest(request, responses);
     }
 
     /**
@@ -1677,20 +1689,7 @@ public class ProxyFacade {
      * from this one number; a relay is sent the number of its own mapping instead ({@code XpEligibility}).
      */
     private JsonNode boundedBillingRequest(JsonNode request, boolean responses, long defaultLimit) {
-        // Only top-level token limits change here, so share the (possibly multi-MB) children instead of deep-copying them.
-        ObjectNode bounded = JsonNodes.shallowCopy((ObjectNode) request);
-        long limit = 0;
-        for (String field : java.util.List.of("max_tokens", "max_completion_tokens", "max_output_tokens")) {
-            JsonNode value = request.get(field);
-            if (value == null) continue;
-            if (!value.isIntegralNumber() || !value.canConvertToLong() || value.longValue() <= 0 || value.longValue() > RequestBounds.MAX_OUTPUT_TOKENS) {
-                throw new ApiException(HttpStatus.BAD_REQUEST, "MAX_OUTPUT_TOKENS_INVALID", "Maximum output tokens must be an integer between 1 and 1000000");
-            }
-            limit = Math.max(limit, value.longValue());
-        }
-        if (limit == 0) limit = defaultLimit;
-        bounded.put(responses ? "max_output_tokens" : bounded.has("max_completion_tokens") ? "max_completion_tokens" : "max_tokens", limit);
-        return bounded;
+        return ProxyRequestShaper.boundedBillingRequest(request, responses, defaultLimit);
     }
 
     /**
@@ -1723,9 +1722,9 @@ public class ProxyFacade {
      * {@link RequestBounds#FALLBACK_OUTPUT_TOKENS}, as it was.
      */
     long defaultResponsesOutputLimit(String upstreamModel) {
-        Optional<ModelDtos.ModelSpec> listed = isOpenAiCompatibleModel(upstreamModel)
+        Optional<ModelDtos.ModelSpec> listed = routeResolver.isOpenAiCompatibleModel(upstreamModel)
             ? Optional.empty()
-            : catalogSpec(upstreamModel).filter(spec -> !ModelCatalogProvider.ADMIN_OWNER.equals(spec.ownedBy()));
+            : routeResolver.catalogSpec(upstreamModel).filter(spec -> !ModelCatalogProvider.ADMIN_OWNER.equals(spec.ownedBy()));
         return RequestBounds.defaultOutputTokens(
             responsesDefaultOutputTokens,
             listed.map(spec -> OptionalInt.of(spec.maxOutputTokens())).orElseGet(OptionalInt::empty),
@@ -3485,18 +3484,7 @@ public class ProxyFacade {
         String mappedModel,
         String sessionHint
     ) {
-        if (!belongTogether(account, mappedModel)) {
-            return Mono.error(refusedToMeet());
-        }
-        if (route == UpstreamRoute.OPENAI) {
-            return openAiUpstreamClient.complete(account, request, openAiDispatchModel(account, mappedModel));
-        }
-        if (route == UpstreamRoute.ANTHROPIC && AccountPlatforms.isAnthropicApiKey(account)) {
-            return anthropicUpstreamClient.complete(account, request, mappedModel);
-        }
-        String kiroModel = route == UpstreamRoute.ANTHROPIC ? stripAnthropicPrefix(mappedModel) : mappedModel;
-        ObjectNode payload = payloadFactory.fromOpenAiChat(request, account, kiroModel, "AI_EDITOR", sessionHint);
-        return upstreamClient.complete(account, payload, kiroModel);
+        return upstreamDispatcher.callWithAccount(route, account, request, mappedModel, sessionHint);
     }
 
     private Mono<PlatformCompletionResult> callResponsesWithAccount(
@@ -3506,23 +3494,7 @@ public class ProxyFacade {
         String mappedModel,
         String sessionHint
     ) {
-        if (!belongTogether(account, mappedModel)) {
-            return Mono.error(refusedToMeet());
-        }
-        if (route == UpstreamRoute.OPENAI) {
-            if (AccountPlatforms.isPluginBound(account)) {
-                // A plugin answers Chat Completions only. The Responses output is rendered from the result here, as it is for Kiro.
-                return openAiUpstreamClient.complete(account, openAiRequestAdapter.responsesToChat(request), mappedModel);
-            }
-            return openAiUpstreamClient.completeResponses(account, request, openAiDispatchModel(account, mappedModel));
-        }
-        ObjectNode chat = openAiRequestAdapter.responsesToChat(request);
-        if (route == UpstreamRoute.ANTHROPIC && AccountPlatforms.isAnthropicApiKey(account)) {
-            return anthropicUpstreamClient.complete(account, chat, mappedModel);
-        }
-        String kiroModel = route == UpstreamRoute.ANTHROPIC ? stripAnthropicPrefix(mappedModel) : mappedModel;
-        ObjectNode payload = payloadFactory.fromOpenAiChat(chat, account, kiroModel, "AI_EDITOR", sessionHint);
-        return upstreamClient.complete(account, payload, kiroModel);
+        return upstreamDispatcher.callResponsesWithAccount(route, account, request, mappedModel, sessionHint);
     }
 
     private Mono<UpstreamCallOutcome> captureUpstreamCall(Mono<PlatformCompletionResult> upstreamCall) {
@@ -3536,7 +3508,7 @@ public class ProxyFacade {
      * running (the models stay in the catalog, and the prompt of a request for one must not go to any other account).
      */
     private Optional<String> pluginVendorOf(String model) {
-        return pluginVendors == null ? Optional.empty() : pluginVendors.vendorOf(model);
+        return routeResolver.pluginVendorOf(model);
     }
 
     /**
@@ -3553,100 +3525,16 @@ public class ProxyFacade {
      * others, and the models of a plugin go to accounts a plugin serves and no others. Whatever routed them to each other (a
      * route chosen before the account cache was loaded, a tier, a fault elsewhere), the request is not sent when they do not.
      */
-    private boolean belongTogether(ProxyAccountEntity account, String model) {
-        return AccountPlatforms.isPluginBound(account) == pluginVendorOf(model).isPresent();
-    }
-
-    /** What a request fails with when it was about to be sent to an account that does not belong with its model: it was not sent, and the plugin is unavailable. */
-    private static tech.starryapi.egress.EgressException refusedToMeet() {
-        return tech.starryapi.egress.EgressException.notSent(tech.starryapi.egress.EgressFailure.PLUGIN_UPSTREAM_UNAVAILABLE, null);
-    }
-
     private UpstreamRoute routeFor(String model, ResponseMode responseMode) {
-        // Plugin models always travel through the OpenAI transport to their own plugin accounts.
-        if (pluginVendorOf(model).isPresent()) {
-            return UpstreamRoute.OPENAI;
-        }
-        String normalized = routeModel(model);
-        if (normalized.startsWith("anthropic/") || normalized.startsWith("anthropic-compatible/")) {
-            return UpstreamRoute.ANTHROPIC;
-        }
-        if (normalized.startsWith("openai/")
-            || normalized.startsWith("openai-compatible/")
-            || normalized.startsWith("deepseek")
-            || normalized.startsWith("gpt")
-            || normalized.startsWith("chatgpt")
-            || normalized.matches("o\\d.*")
-            || isOpenAiCompatibleModel(normalized)
-            || isAdminManagedOpenAiRouteSpec(normalized)) {
-            return UpstreamRoute.OPENAI;
-        }
-        if (responseMode == ResponseMode.ANTHROPIC_MESSAGES) {
-            return UpstreamRoute.ANTHROPIC;
-        }
-        return UpstreamRoute.KIRO;
+        return routeResolver.routeFor(model, responseMode);
     }
 
     private boolean isDeepSeekRouteModel(UpstreamRoute route, String model) {
-        String normalized = routeModel(model);
-        if (route != UpstreamRoute.OPENAI || normalized.startsWith("openai-compatible/")) {
-            return false;
-        }
-        if (customOpenAiCompatibleSpec(normalized).isPresent()) {
-            return false;
-        }
-        if (DeepSeekModelCatalog.canonicalModelId(normalized).startsWith("deepseek-")) {
-            return true;
-        }
-        return catalogSpec(normalized)
-            .filter(spec -> ModelCatalogProvider.ADMIN_OWNER.equals(spec.ownedBy())
-                && AccountPlatforms.isDeepSeek(spec.provider()))
-            .isPresent();
-    }
-
-    private boolean isAdminManagedOpenAiRouteSpec(String normalizedModel) {
-        return catalogSpec(normalizedModel)
-            .filter(spec -> ModelCatalogProvider.ADMIN_OWNER.equals(spec.ownedBy()))
-            .filter(spec -> AccountPlatforms.isDeepSeek(spec.provider())
-                || AccountPlatforms.OPENAI_PROVIDER.equalsIgnoreCase(spec.provider()))
-            .isPresent();
-    }
-
-    private String openAiDispatchModel(ProxyAccountEntity account, String mappedModel) {
-        if (AccountPlatforms.isPluginBound(account) || mappedModel == null) {
-            return mappedModel;
-        }
-        String normalized = routeModel(mappedModel);
-        if (normalized.startsWith("openai-compatible/")) {
-            return mappedModel;
-        }
-        return catalogSpec(normalized)
-            .filter(spec -> ModelCatalogProvider.ADMIN_OWNER.equals(spec.ownedBy()))
-            .map(ModelDtos.ModelSpec::targetModelId)
-            .filter(target -> target != null && !target.isBlank())
-            .map(String::trim)
-            .filter(target -> !target.equals(mappedModel.trim()))
-            .orElse(mappedModel);
-    }
-
-    private String stripAnthropicPrefix(String model) {
-        if (model == null) {
-            return null;
-        }
-        String trimmed = model.trim();
-        String normalized = trimmed.toLowerCase(Locale.ROOT);
-        if (normalized.startsWith("anthropic/")) {
-            return trimmed.substring("anthropic/".length());
-        }
-        if (normalized.startsWith("anthropic-compatible/")) {
-            return trimmed.substring("anthropic-compatible/".length());
-        }
-        return trimmed;
+        return routeResolver.isDeepSeekRouteModel(route, model);
     }
 
     private String routeModel(String model) {
-        String normalized = model == null ? "" : model.trim().toLowerCase();
-        return normalized.startsWith("starry/") ? normalized.substring("starry/".length()) : normalized;
+        return ProxyRequestShaper.routeModel(model);
     }
 
     private boolean isCodexResponsesClient(ServerWebExchange exchange) {
@@ -3675,102 +3563,29 @@ public class ProxyFacade {
     }
 
     private boolean isFastRequested(JsonNode request, String requestedModel, String mappedModel) {
-        return isPriorityTier(request.path("service_tier").asString(null))
-            || isPriorityTier(request.path("serviceTier").asString(null))
-            || request.path("fast").asBoolean(false)
-            || request.path("fast_mode").asBoolean(false)
-            || isFastOpenAiModel(requestedModel)
-            || isFastOpenAiModel(mappedModel);
-    }
-
-    private boolean isPriorityTier(String tier) {
-        if (tier == null || tier.isBlank()) {
-            return false;
-        }
-        String normalized = tier.trim().toLowerCase();
-        return "priority".equals(normalized) || "fast".equals(normalized);
-    }
-
-    private boolean isFastOpenAiModel(String model) {
-        String normalized = routeModel(model);
-        if (normalized.startsWith("openai/")) {
-            normalized = normalized.substring("openai/".length());
-        }
-        return normalized.endsWith("-fast")
-            && (normalized.startsWith("gpt") || normalized.startsWith("chatgpt") || normalized.matches("o\\d.*"));
+        return ProxyRequestShaper.isFastRequested(request, requestedModel, mappedModel);
     }
 
     private String upstreamModelFor(String model, boolean requestedFastMode) {
-        String normalized = stripStarryPrefix(model);
-        return requestedFastMode && isFastOpenAiModel(normalized) ? stripFastSuffix(normalized) : normalized;
-    }
-
-    private String stripStarryPrefix(String model) {
-        if (model == null) {
-            return null;
-        }
-        String trimmed = model.trim();
-        return trimmed.toLowerCase().startsWith("starry/") ? trimmed.substring("starry/".length()) : trimmed;
-    }
-
-    private String stripFastSuffix(String model) {
-        if (model == null) {
-            return null;
-        }
-        return model.toLowerCase().endsWith("-fast") ? model.substring(0, model.length() - "-fast".length()) : model;
+        return ProxyRequestShaper.upstreamModelFor(model, requestedFastMode);
     }
 
     private JsonNode openAiFastRequest(JsonNode request) {
-        if (request instanceof ObjectNode object) {
-            ObjectNode copy = JsonNodes.shallowCopy(object);
-            copy.put("service_tier", "priority");
-            copy.remove("serviceTier");
-            copy.remove("fast");
-            copy.remove("fast_mode");
-            return copy;
-        }
-        return request;
+        return ProxyRequestShaper.openAiFastRequest(request);
     }
 
     private JsonNode openAiChatFromAnthropicMessages(JsonNode request, boolean deepSeekRoute) {
-        if (!(request instanceof ObjectNode object)) {
-            return request;
-        }
-        ObjectNode copy = JsonNodes.shallowCopy(object);
-        if (copy.has("stop_sequences")) {
-            if (!copy.has("stop")) {
-                copy.set("stop", copy.get("stop_sequences"));
-            }
-            copy.remove("stop_sequences");
-        }
-        copy.remove(List.of("top_k", "metadata"));
-        if (copy.has("thinking")) {
-            JsonNode thinking = copy.get("thinking");
-            if (deepSeekRoute && thinking != null && thinking.isObject()) {
-                String type = thinking.path("type").asString("").trim().toLowerCase(Locale.ROOT);
-                ObjectNode normalizedThinking = copy.objectNode();
-                normalizedThinking.put("type", "disabled".equals(type) ? "disabled" : "enabled");
-                copy.set("thinking", normalizedThinking);
-            } else {
-                copy.remove("thinking");
-            }
-        }
-        return copy;
+        return ProxyRequestShaper.openAiChatFromAnthropicMessages(request, deepSeekRoute);
     }
 
     private JsonNode deepSeekRequest(JsonNode request) {
-        if (request instanceof ObjectNode object) {
-            ObjectNode copy = JsonNodes.shallowCopy(object);
-            copy.remove(List.of("service_tier", "serviceTier", "fast", "fast_mode"));
-            return copy;
-        }
-        return request;
+        return ProxyRequestShaper.deepSeekRequest(request);
     }
 
     private String providerHint(UpstreamRoute route, String upstreamModel, boolean deepSeekRoute) {
         return deepSeekRoute
             ? AccountPlatforms.DEEPSEEK_PROVIDER
-            : route == UpstreamRoute.OPENAI && isOpenAiCompatibleModel(upstreamModel)
+            : route == UpstreamRoute.OPENAI && routeResolver.isOpenAiCompatibleModel(upstreamModel)
                 ? AccountPlatforms.OPENAI_COMPATIBLE_PROVIDER
             : switch (route) {
                 case OPENAI -> AccountPlatforms.OPENAI_PROVIDER;
@@ -3788,7 +3603,7 @@ public class ProxyFacade {
     ) {
         String providerHint = providerHint(route, upstreamModel, deepSeekRoute);
         String catalogVendor = (route == UpstreamRoute.OPENAI && !deepSeekRoute)
-            ? customOpenAiCompatibleVendor(upstreamModel).orElse(null)
+            ? routeResolver.customOpenAiCompatibleVendor(upstreamModel).orElse(null)
             : null;
         UUID circuitEpoch = accountPoolService.captureCircuitEpoch();
         return new AccountPoolRequestContext(
@@ -4531,68 +4346,7 @@ public class ProxyFacade {
     }
 
     private boolean isOpenAiCompatibleModel(String model) {
-        String normalized = routeModel(model);
-        if (normalized.startsWith("openai-compatible/")) {
-            return true;
-        }
-        String local = localModelId(normalized);
-        if (local.startsWith("glm") || local.startsWith("chatglm")) {
-            return true;
-        }
-        return customOpenAiCompatibleSpec(normalized).isPresent();
-    }
-
-    private Optional<ModelDtos.ModelSpec> customOpenAiCompatibleSpec(String model) {
-        String normalized = routeModel(model);
-        if (normalized.startsWith("openai-compatible/")) {
-            return Optional.empty();
-        }
-        return catalogSpec(normalized).filter(this::isCustomOpenAiCompatibleSpec);
-    }
-
-    private Optional<String> customOpenAiCompatibleVendor(String model) {
-        return customOpenAiCompatibleSpec(model)
-            .map(ModelDtos.ModelSpec::provider)
-            .filter(provider -> provider != null && !provider.isBlank());
-    }
-
-    private Optional<ModelDtos.ModelSpec> catalogSpec(String model) {
-        String normalized = routeModel(model);
-        Optional<ModelDtos.ModelSpec> exact = modelCatalog.models().stream()
-            .filter(spec -> routeModel(spec.id()).equals(normalized))
-            .findFirst();
-        if (exact.isPresent()) {
-            return exact;
-        }
-        String compact = compactModelId(normalized);
-        return modelCatalog.models().stream()
-            .filter(spec -> compactModelId(routeModel(spec.id())).equals(compact))
-            .findFirst();
-    }
-
-    private boolean isCustomOpenAiCompatibleSpec(ModelDtos.ModelSpec spec) {
-        if (spec == null) {
-            return false;
-        }
-        String format = spec.requestFormat();
-        if (format != null && !format.isBlank()
-            && !"OPENAI_CHAT_COMPLETIONS".equalsIgnoreCase(format)
-            && !"OPENAI_RESPONSES".equalsIgnoreCase(format)) {
-            return false;
-        }
-        return AccountPlatforms.isCustomOpenAiCompatibleProvider(
-            spec.provider(),
-            AccountPlatforms.OPENAI_API_KEY_AUTH
-        );
-    }
-
-    private static String localModelId(String model) {
-        int slash = model.lastIndexOf('/');
-        return slash >= 0 ? model.substring(slash + 1) : model;
-    }
-
-    private static String compactModelId(String model) {
-        return localModelId(model).replace("-", "").replace("_", "");
+        return routeResolver.isOpenAiCompatibleModel(model);
     }
 
     private void bindSession(
