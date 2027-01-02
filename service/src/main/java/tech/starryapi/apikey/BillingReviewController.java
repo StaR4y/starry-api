@@ -25,7 +25,7 @@ public class BillingReviewController {
     @GetMapping("/admin/billing/reviews")
     public Mono<ApiResponse<List<Map<String,Object>>>> reviews(ServerWebExchange exchange) {
         auth.verifyAdmin(exchange);
-        return db.sql("SELECT request_hash, request_id, user_id, key_id, billing_source, reserved_credits, actual_credits, reason, created_at, served_tier_ref, served_tier_level, served_price_factor, last_dispatched_tier_ref, last_dispatched_at, CASE WHEN jsonb_typeof(pricing -> 'tierPlan') = 'object' THEN pricing::text END AS tier_pricing FROM billing_reservations WHERE status='REVIEW_REQUIRED' ORDER BY created_at LIMIT 200")
+        return db.sql("SELECT request_hash, request_id, user_id, key_id, billing_source, reserved_credits, actual_credits, reason, created_at, served_tier_ref, served_tier_level, served_price_factor, last_dispatched_tier_ref, last_dispatched_at, CASE WHEN jsonb_typeof(pricing -> 'tierPlan') = 'object' THEN pricing::text END AS tier_pricing FROM billing_reservations WHERE status='REVIEW_REQUIRED' ORDER BY (actual_credits IS NULL), created_at LIMIT 200")
             .fetch().all().map(BillingReviewTiers::describe).collectList().map(ApiResponse::ok);
     }
 

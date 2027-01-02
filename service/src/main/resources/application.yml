@@ -178,6 +178,14 @@ starry:
     reconciliation-initial-delay: ${STARRY_PAYMENT_RECONCILIATION_INITIAL_DELAY:PT30S}
     provider-reconciliation-interval: ${STARRY_PAYMENT_PROVIDER_RECONCILIATION_INTERVAL:PT30S}
     provider-reconciliation-initial-delay: ${STARRY_PAYMENT_PROVIDER_RECONCILIATION_INITIAL_DELAY:PT45S}
+  billing:
+    recovery-delay-ms: ${STARRY_BILLING_RECOVERY_DELAY_MS:60000}
+    auto-resolve-enabled: ${STARRY_BILLING_AUTO_RESOLVE_ENABLED:true}
+    auto-resolve-after: ${STARRY_BILLING_AUTO_RESOLVE_AFTER:PT15M}
+    auto-resolve-action: ${STARRY_BILLING_AUTO_RESOLVE_ACTION:WAIVE}
+    auto-resolve-max-reserved-credits: ${STARRY_BILLING_AUTO_RESOLVE_MAX_RESERVED_CREDITS:2.000000}
+    auto-resolve-max-daily-count-per-user: ${STARRY_BILLING_AUTO_RESOLVE_MAX_DAILY_COUNT_PER_USER:20}
+    auto-resolve-max-daily-credits-per-user: ${STARRY_BILLING_AUTO_RESOLVE_MAX_DAILY_CREDITS_PER_USER:10.000000}
   # Gateway settings. Every variable used to be named KIRO_*; those names are still read when the STARRY_*
   # one is not set, so existing .env files keep working.
   proxy:

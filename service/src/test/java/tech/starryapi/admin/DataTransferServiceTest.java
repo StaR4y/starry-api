@@ -220,7 +220,7 @@ class DataTransferServiceTest {
     }
 
     @Test
-    void requiresExactFlywayV35HistoryAndMatchingChecksumsForRestore() {
+    void requiresExactFlywayV36HistoryAndMatchingChecksumsForRestore() {
         List<DataTransferService.FlywayMigration> current = currentMigrationHistory();
 
         assertThatCode(() -> DataTransferService.validateMigrationHistory(current)).doesNotThrowAnyException();
@@ -229,89 +229,99 @@ class DataTransferServiceTest {
 
         assertThatThrownBy(() -> DataTransferService.validateMigrationHistory(current.subList(0, 9)))
             .isInstanceOf(SQLException.class)
-            .hasMessageContaining("V1-V35");
+            .hasMessageContaining("V1-V36");
 
         // A backup taken before the tiered source pools migration cannot be restored from the console.
         List<DataTransferService.FlywayMigration> beforeSourceTiers = current.subList(0, 28);
         assertThat(beforeSourceTiers.get(27).version()).isEqualTo("28");
         assertThatThrownBy(() -> DataTransferService.validateMigrationHistory(beforeSourceTiers))
             .isInstanceOf(SQLException.class)
-            .hasMessageContaining("V1-V35");
+            .hasMessageContaining("V1-V36");
         assertThatThrownBy(() -> DataTransferService.verifyRestoreMigrationHistory(current, beforeSourceTiers))
             .isInstanceOf(SQLException.class)
-            .hasMessageContaining("V1-V35");
+            .hasMessageContaining("V1-V36");
 
         // Nor can one taken after V29 and before the tutorials about tiers.
         List<DataTransferService.FlywayMigration> beforeTierTutorials = current.subList(0, 29);
         assertThat(beforeTierTutorials.get(28).version()).isEqualTo("29");
         assertThatThrownBy(() -> DataTransferService.validateMigrationHistory(beforeTierTutorials))
             .isInstanceOf(SQLException.class)
-            .hasMessageContaining("V1-V35");
+            .hasMessageContaining("V1-V36");
         assertThatThrownBy(() -> DataTransferService.verifyRestoreMigrationHistory(current, beforeTierTutorials))
             .isInstanceOf(SQLException.class)
-            .hasMessageContaining("V1-V35");
+            .hasMessageContaining("V1-V36");
 
         // Nor can one taken before the columns that keep what a withheld relay answer cost the operator.
         List<DataTransferService.FlywayMigration> beforeWithheldUsage = current.subList(0, 30);
         assertThat(beforeWithheldUsage.get(29).version()).isEqualTo("30");
         assertThatThrownBy(() -> DataTransferService.validateMigrationHistory(beforeWithheldUsage))
             .isInstanceOf(SQLException.class)
-            .hasMessageContaining("V1-V35");
+            .hasMessageContaining("V1-V36");
         assertThatThrownBy(() -> DataTransferService.verifyRestoreMigrationHistory(current, beforeWithheldUsage))
             .isInstanceOf(SQLException.class)
-            .hasMessageContaining("V1-V35");
+            .hasMessageContaining("V1-V36");
 
         // Nor can one taken before the maximum output a relay's mapping may state.
         List<DataTransferService.FlywayMigration> beforeMappingMaxOutput = current.subList(0, 31);
         assertThat(beforeMappingMaxOutput.get(30).version()).isEqualTo("31");
         assertThatThrownBy(() -> DataTransferService.validateMigrationHistory(beforeMappingMaxOutput))
             .isInstanceOf(SQLException.class)
-            .hasMessageContaining("V1-V35");
+            .hasMessageContaining("V1-V36");
         assertThatThrownBy(() -> DataTransferService.verifyRestoreMigrationHistory(current, beforeMappingMaxOutput))
             .isInstanceOf(SQLException.class)
-            .hasMessageContaining("V1-V35");
+            .hasMessageContaining("V1-V36");
 
         // Nor can one taken before V33 trimmed and polished the tutorials.
         List<DataTransferService.FlywayMigration> beforeTutorialPolish = current.subList(0, 32);
         assertThat(beforeTutorialPolish.get(31).version()).isEqualTo("32");
         assertThatThrownBy(() -> DataTransferService.validateMigrationHistory(beforeTutorialPolish))
             .isInstanceOf(SQLException.class)
-            .hasMessageContaining("V1-V35");
+            .hasMessageContaining("V1-V36");
         assertThatThrownBy(() -> DataTransferService.verifyRestoreMigrationHistory(current, beforeTutorialPolish))
             .isInstanceOf(SQLException.class)
-            .hasMessageContaining("V1-V35");
+            .hasMessageContaining("V1-V36");
 
         // Nor can one taken before the plugin audit recorded API calls.
         List<DataTransferService.FlywayMigration> beforeApiAudit = current.subList(0, 33);
         assertThat(beforeApiAudit.get(32).version()).isEqualTo("33");
         assertThatThrownBy(() -> DataTransferService.validateMigrationHistory(beforeApiAudit))
             .isInstanceOf(SQLException.class)
-            .hasMessageContaining("V1-V35");
+            .hasMessageContaining("V1-V36");
         assertThatThrownBy(() -> DataTransferService.verifyRestoreMigrationHistory(current, beforeApiAudit))
             .isInstanceOf(SQLException.class)
-            .hasMessageContaining("V1-V35");
+            .hasMessageContaining("V1-V36");
 
         // Nor can one taken before per-key allowed models were added.
         List<DataTransferService.FlywayMigration> beforeAllowedModels = current.subList(0, 34);
         assertThat(beforeAllowedModels.get(33).version()).isEqualTo("34");
         assertThatThrownBy(() -> DataTransferService.validateMigrationHistory(beforeAllowedModels))
             .isInstanceOf(SQLException.class)
-            .hasMessageContaining("V1-V35");
+            .hasMessageContaining("V1-V36");
         assertThatThrownBy(() -> DataTransferService.verifyRestoreMigrationHistory(current, beforeAllowedModels))
             .isInstanceOf(SQLException.class)
-            .hasMessageContaining("V1-V35");
+            .hasMessageContaining("V1-V36");
+
+        // Nor can one taken before billing review policy (V36) was applied.
+        List<DataTransferService.FlywayMigration> beforeBillingReviewPolicy = current.subList(0, 35);
+        assertThat(beforeBillingReviewPolicy.get(34).version()).isEqualTo("35");
+        assertThatThrownBy(() -> DataTransferService.validateMigrationHistory(beforeBillingReviewPolicy))
+            .isInstanceOf(SQLException.class)
+            .hasMessageContaining("V1-V36");
+        assertThatThrownBy(() -> DataTransferService.verifyRestoreMigrationHistory(current, beforeBillingReviewPolicy))
+            .isInstanceOf(SQLException.class)
+            .hasMessageContaining("V1-V36");
 
         List<DataTransferService.FlywayMigration> future = new ArrayList<>(current);
         future.add(new DataTransferService.FlywayMigration(
-            "36",
-            "V36__unknown_future.sql",
+            "37",
+            "V37__unknown_future.sql",
             "SQL",
-            8009,
+            8010,
             true
         ));
         assertThatThrownBy(() -> DataTransferService.validateMigrationHistory(future))
             .isInstanceOf(SQLException.class)
-            .hasMessageContaining("V1-V35");
+            .hasMessageContaining("V1-V36");
 
         List<DataTransferService.FlywayMigration> changedChecksum = new ArrayList<>(current);
         DataTransferService.FlywayMigration v5 = changedChecksum.get(4);
@@ -545,7 +555,8 @@ class DataTransferServiceTest {
             new DataTransferService.FlywayMigration("32", "V32__relay_mapping_max_output.sql", "SQL", 1032, true),
             new DataTransferService.FlywayMigration("33", "V33__documentation_trim_and_polish.sql", "SQL", 1033, true),
             new DataTransferService.FlywayMigration("34", "V34__plugin_api_audit.sql", "SQL", 1034, true),
-            new DataTransferService.FlywayMigration("35", "V35__api_key_allowed_models.sql", "SQL", 1035, true)
+            new DataTransferService.FlywayMigration("35", "V35__api_key_allowed_models.sql", "SQL", 1035, true),
+            new DataTransferService.FlywayMigration("36", "V36__billing_review_policy.sql", "SQL", 1036, true)
         );
     }
 }

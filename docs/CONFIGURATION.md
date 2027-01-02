@@ -198,8 +198,8 @@ Starry API 以 **AGPL-3.0-only** 发布，全文和第三方说明见仓库根�
 - ZIP 的导出和导入用 `database.dump` 作为归档条目。归档**只含应用 schema `starry_api`**；只追加的 `starry_security` 审计 / 发件箱 schema 被故意排除，这样恢复应用数据不会抹掉之后的安全证据。
 - 备份取 PostgreSQL 会话级**共享**咨询锁，恢复取对应的**排他**锁，所以跨实例的维护操作也受约束：冲突的跨实例维护会被拒绝，而不是让备份和恢复快照互相重叠。
 - 导入只接受 PostgreSQL 17 的自定义归档：TOC 标明数据库和 schema 为 `starry_api`，含 `flyway_schema_history` 和必需的核心表，且没有来自其他 schema 的对象。然后 `pg_restore --clean --single-transaction` 替换该 schema。这与固定的 PostgreSQL 17 客户端匹配，故意比「接受任何 PostgreSQL 自定义归档」更严格。
-- 恢复期间，迁移连接会撤销 `starry_api_runtime` 的 `CONNECT`，终止现有 `starry_api` 后端连接，从静默的数据库创建回滚备份，并在恢复完成前保持运行时连接禁用。重新开放访问前，同一个所有者会话会要求 **Flyway V1–V35** 的成功历史（版本、脚本名、迁移类型、校验和）与恢复前捕获的完全一致；校验所有必需的核心关系；验证不可变的 `application_root_user_id` 标记解析到恰好一个已启用的 `ADMIN` Root；检查 V5 熔断纪元列、设置和有效的支撑索引；校验外部安全 schema 的只追加触发器、最小权限 ACL 和无密钥列；然后运行 `ANALYZE`，避免新恢复的表带着空的规划器统计服务流量。旧历史、未知的未来迁移、改名的脚本和校验和不匹配都会被拒绝。
-- V29（号源分级）新增 `source_tier_vendors`、`source_tiers`、`source_tier_members`、`source_tier_member_models`、`source_tier_pair_gates` 五张表，它们属于必需的核心关系，缺任何一张的归档都会被拒绝。V30 只更新「使用文档」里还没被改过的默认教程，不加表。V31 给 `request_logs` 加 `withheld_input_tokens`、`withheld_output_tokens` 两列（网关扣下的中转应答令牌，算运营者的成本），不加表。V32 给 `source_tier_member_models` 加可空的 `max_output_tokens` 列（中转映射的最大输出），不加表。V33 精简「使用文档」的默认教程：「开始使用」分类删掉四篇、另两篇改写成短文，其余教程润色中文措辞，都只处理还没被改过的教程，不加表。V34 给插件审计表 `plugin_audit` 加列，不加表。V33 及更早的备份升级后不能再从控制台恢复，所以**升级完成后请立即重新备份**。
+- 恢复期间，迁移连接会撤销 `starry_api_runtime` 的 `CONNECT`，终止现有 `starry_api` 后端连接，从静默的数据库创建回滚备份，并在恢复完成前保持运行时连接禁用。重新开放访问前，同一个所有者会话会要求 **Flyway V1–V36** 的成功历史（版本、脚本名、迁移类型、校验和）与恢复前捕获的完全一致；校验所有必需的核心关系；验证不可变的 `application_root_user_id` 标记解析到恰好一个已启用的 `ADMIN` Root；检查 V5 熔断纪元列、设置和有效的支撑索引；校验外部安全 schema 的只追加触发器、最小权限 ACL 和无密钥列；然后运行 `ANALYZE`，避免新恢复的表带着空的规划器统计服务流量。旧历史、未知的未来迁移、改名的脚本和校验和不匹配都会被拒绝。
+- V29（号源分级）新增 `source_tier_vendors`、`source_tiers`、`source_tier_members`、`source_tier_member_models`、`source_tier_pair_gates` 五张表，它们属于必需的核心关系，缺任何一张的归档都会被拒绝。V30 只更新「使用文档」里还没被改过的默认教程，不加表。V31 给 `request_logs` 加 `withheld_input_tokens`、`withheld_output_tokens` 两列（网关扣下的中转应答令牌，算运营者的成本），不加表。V32 给 `source_tier_member_models` 加可空的 `max_output_tokens` 列（中转映射的最大输出），不加表。V33 精简「使用文档」的默认教程：「开始使用」分类删掉四篇、另两篇改写成短文，其余教程润色中文措辞，都只处理还没被改过的教程，不加表。V34 给插件审计表 `plugin_audit` 加列，不加表。V35 给 `api_keys` 加 `allowed_models` 列（API Key 模型白名单），不加表。V36 调整计费待核对策略并新增自动核销函数与支撑索引，不加表。V35 及更早的备份升级后不能再从控制台恢复，所以**升级完成后请立即重新备份**。
 - 如果传入的 `pg_restore` 已提交但任何后置条件失败，服务会**自动还原恢复前的备份**，并再次校验和分析；回滚失败会作为被抑制的诊断信息保留。`CONNECT` 在 `finally` 里恢复，失败的恢复也一样。
 - 只要本实例进入过恢复隔离窗口，就会清空所有源自数据库的缓存和会话；其他实例在它们的 PostgreSQL 通知监听器重连时做同样的事。缓存代数防止更早的在途刷新在失效后重新填充状态。号源分级配置是例外：它立即重新读取、但不先清空，读取失败时继续使用原来的配置，30 秒内重试；清空会让所有请求在读取期间被拒绝，包括没有配置分级的厂商。更早开始的读取之后总会再读一次，不会留下恢复前的数据。**管理员和用户应预期在途请求会失败，且管理员会话在恢复后需要重新登录。**
 - 数据管理安全目前要求**恰好一个活动服务实例**：校验值 / 锁定状态和动作授权是实例本地的，不要在多副本或滚动重叠部署里启用。完整的恢复步骤见 [运维手册](OPERATIONS.md#恢复被锁定的数据管理)。
@@ -274,6 +274,20 @@ OpenAI、Codex、Anthropic、DeepSeek 的凭据作为上游账号记录**保存�
 | `STARRY_TOKEN_REFRESH_INTERVAL_MS` | `3600000` | 符合条件的基于 Token 的账号（含 Kiro 和即将过期的 Codex 凭据）的后台刷新间隔 |
 | `STARRY_TOKEN_REFRESH_INITIAL_DELAY_MS` | `60000` | 第一次刷新前的延迟 |
 | `STARRY_KIRO_PREFERRED_ENDPOINT` | `codewhisperer` | 首选 Kiro / AWS 端点：`codewhisperer`、`amazonq`、`amazonq-cli` |
+
+### 计费预留与待核对自动核销
+
+客户端在请求派发后断开连接时，预留金额保持冻结并进入待核对（`REVIEW_REQUIRED` 且 `actual_credits IS NULL`）。单个用户最多允许 4 笔并发未决待核对预留（第 5 笔起返回 `409 BILLING_REVIEW_REQUIRED`），而真实欠费差额（`actual_credits IS NOT NULL`）始终立即拦截且绝不自动免收。
+
+| 变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `STARRY_BILLING_RECOVERY_DELAY_MS` | `60000` | 过期租约回收与待核对自动核销清扫间隔（毫秒） |
+| `STARRY_BILLING_AUTO_RESOLVE_ENABLED` | `true` | 是否自动处理超龄的不确定待核对预留（仅处理 `actual_credits IS NULL`） |
+| `STARRY_BILLING_AUTO_RESOLVE_AFTER` | `PT15M` | 待核对预留停留多久后允许自动核销（生产环境勿设为 `PT0S`，避免与过期租约回收同周期触发） |
+| `STARRY_BILLING_AUTO_RESOLVE_ACTION` | `WAIVE` | 自动核销方式：`WAIVE`（释放预留、不记幽灵用量、写审计记录）或 `SETTLE_RESERVED`（按预留额结算；号源分级请求自动跳过并留给人工核对） |
+| `STARRY_BILLING_AUTO_RESOLVE_MAX_RESERVED_CREDITS` | `2.000000` | 允许自动核销的单笔预留积分上限；超出金额的预留始终保留给管理员人工处理 |
+| `STARRY_BILLING_AUTO_RESOLVE_MAX_DAILY_COUNT_PER_USER` | `20` | 单个用户在滚动 24 小时内最多自动免收的笔数（`WAIVE` 模式防滥用上限） |
+| `STARRY_BILLING_AUTO_RESOLVE_MAX_DAILY_CREDITS_PER_USER` | `10.000000` | 单个用户在滚动 24 小时内最多自动免收的累计预留积分（`WAIVE` 模式防滥用上限） |
 
 ### ChatGPT 浏览器授权
 

@@ -1,7 +1,13 @@
 package tech.starryapi.apikey;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -9,6 +15,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.r2dbc.core.R2dbcEntityTemplate;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -34,11 +41,14 @@ public class ApiKeyService {
     /** What a reservation is leased for when it is made (reserve_api_usage), and the least a dispatch renews it to. */
     private static final Duration BASE_LEASE = Duration.ofMinutes(15);
     private static final Duration LEASE_SLACK = Duration.ofSeconds(60);
+    private static final DateTimeFormatter REVIEW_TIME_FORMAT =
+        DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'UTC'").withZone(ZoneOffset.UTC);
 
     private final ApiKeyRepository repository;
     private final R2dbcEntityTemplate template;
     private final ProxyProperties properties;
     private final ModelCatalogProvider modelCatalog;
+    private final BillingProperties billingProperties;
 
     public ApiKeyService(
         ApiKeyRepository repository,
@@ -46,10 +56,22 @@ public class ApiKeyService {
         ProxyProperties properties,
         ModelCatalogProvider modelCatalog
     ) {
+        this(repository, template, properties, modelCatalog, new BillingProperties());
+    }
+
+    @Autowired
+    public ApiKeyService(
+        ApiKeyRepository repository,
+        R2dbcEntityTemplate template,
+        ProxyProperties properties,
+        ModelCatalogProvider modelCatalog,
+        @Autowired(required = false) BillingProperties billingProperties
+    ) {
         this.repository = repository;
         this.template = template;
         this.properties = properties;
         this.modelCatalog = modelCatalog;
+        this.billingProperties = billingProperties == null ? new BillingProperties() : billingProperties;
     }
 
     public Mono<ApiKeyDtos.CreatedApiKeyResponse> create(AdminPrincipal principal, ApiKeyDtos.CreateApiKeyRequest request) {
@@ -340,7 +362,152 @@ public class ApiKeyService {
             """).bind("keyId", principal.keyId()).bind("requestHash", usageHash(principal, requestId))
             .bind("requestId", requestId).bind("credits", credits).bind("pricing", pricing)
             .map((row, metadata) -> row.get("status", String.class)).one()
-            .flatMap(ApiKeyService::billingOutcome);
+            .flatMap(status -> "BILLING_REVIEW_REQUIRED".equals(status)
+                ? billingReviewBlockedError(principal.userId())
+                : billingOutcome(status));
+    }
+
+    private Mono<Void> billingReviewBlockedError(String userId) {
+        if (userId == null || userId.isBlank()) {
+            return billingOutcome("BILLING_REVIEW_REQUIRED");
+        }
+        Duration autoResolveAfter = billingProperties.getAutoResolveAfter();
+        BigDecimal maxAutoResolveReserved = billingProperties.getAutoResolveMaxReservedCredits();
+        int maxDailyCount = billingProperties.getAutoResolveMaxDailyCountPerUser();
+        BigDecimal maxDailyCredits = billingProperties.getAutoResolveMaxDailyCreditsPerUser();
+        boolean isWaive = billingProperties.getAutoResolveAction() != BillingProperties.AutoResolveAction.SETTLE_RESERVED;
+        boolean autoResolveActive = billingProperties.isAutoResolveEnabled()
+            && !autoResolveAfter.isNegative()
+            && autoResolveAfter.compareTo(Duration.ofDays(365)) <= 0
+            && maxAutoResolveReserved.compareTo(BigDecimal.ZERO) >= 0
+            && maxDailyCount >= 0
+            && maxDailyCredits.compareTo(BigDecimal.ZERO) >= 0
+            && (!isWaive || maxDailyCount > 0);
+        BigDecimal queryMaxReserved = maxAutoResolveReserved.compareTo(BigDecimal.ZERO) < 0
+            ? BigDecimal.ZERO
+            : maxAutoResolveReserved;
+
+        return template.getDatabaseClient().sql("""
+            SELECT COUNT(*)::bigint AS pending_count,
+                   COUNT(*) FILTER (WHERE actual_credits IS NOT NULL)::bigint AS deficit_count,
+                   COALESCE(SUM(reserved_credits), 0) AS total_reserved,
+                   COALESCE(SUM(reserved_credits) FILTER (WHERE actual_credits IS NOT NULL), 0) AS deficit_reserved,
+                   COALESCE(SUM(actual_credits) FILTER (WHERE actual_credits IS NOT NULL), 0) AS total_actual,
+                   MIN(created_at) AS earliest_created_at,
+                   MIN(created_at) FILTER (WHERE actual_credits IS NOT NULL) AS earliest_deficit_at,
+                   COUNT(*) FILTER (
+                       WHERE actual_credits IS NULL
+                         AND reserved_credits <= :maxAutoResolveReserved
+                         AND (:isWaive OR (
+                             served_tier_ref IS NULL
+                             AND last_dispatched_tier_ref IS NULL
+                             AND COALESCE(jsonb_typeof(pricing -> 'tierPlan'), '') <> 'object'
+                         ))
+                   )::bigint AS auto_resolvable_count
+            FROM billing_reservations
+            WHERE user_id = :userId AND status = 'REVIEW_REQUIRED'
+            """)
+            .bind("userId", userId)
+            .bind("maxAutoResolveReserved", queryMaxReserved)
+            .bind("isWaive", isWaive)
+            .map((row, metadata) -> new ReviewSummary(
+                longValue(row.get("pending_count")),
+                longValue(row.get("deficit_count")),
+                decimalValue(row.get("total_reserved")),
+                decimalValue(row.get("deficit_reserved")),
+                decimalValue(row.get("total_actual")),
+                instantValue(row.get("earliest_created_at")),
+                instantValue(row.get("earliest_deficit_at")),
+                longValue(row.get("auto_resolvable_count"))
+            ))
+            .one()
+            .flatMap(summary -> {
+                if (summary.pendingCount() <= 0) {
+                    return billingOutcome("BILLING_REVIEW_REQUIRED");
+                }
+                Map<String, Object> details = new LinkedHashMap<>();
+                details.put("pendingCount", summary.pendingCount());
+                details.put("deficitCount", summary.deficitCount());
+                details.put("totalReservedCredits", summary.totalReserved().setScale(6, RoundingMode.HALF_UP).toPlainString());
+                if (summary.deficitCount() > 0) {
+                    details.put("deficitReservedCredits", summary.deficitReserved().setScale(6, RoundingMode.HALF_UP).toPlainString());
+                    details.put("totalActualCredits", summary.totalActual().setScale(6, RoundingMode.HALF_UP).toPlainString());
+                    Instant earliestDeficit = summary.earliestDeficitAt() != null
+                        ? summary.earliestDeficitAt()
+                        : summary.earliestCreatedAt();
+                    if (earliestDeficit != null) {
+                        details.put("earliestCreatedAt", earliestDeficit.toString());
+                    }
+                    String timePart = earliestDeficit == null
+                        ? ""
+                        : "，最早发生于 " + REVIEW_TIME_FORMAT.format(earliestDeficit);
+                    String message = "存在 " + summary.deficitCount() + " 笔待核对差额费用（实际费用 "
+                        + formatCredits(summary.totalActual()) + " 积分，已预留 "
+                        + formatCredits(summary.deficitReserved()) + " 积分" + timePart + "），请联系管理员处理";
+                    return Mono.<Void>error(new ApiException(HttpStatus.CONFLICT, "BILLING_REVIEW_REQUIRED", message, details));
+                }
+
+                if (summary.earliestCreatedAt() != null) {
+                    details.put("earliestCreatedAt", summary.earliestCreatedAt().toString());
+                }
+                String timePart = summary.earliestCreatedAt() == null
+                    ? ""
+                    : "，最早发生于 " + REVIEW_TIME_FORMAT.format(summary.earliestCreatedAt());
+                String recoveryHint = autoResolveActive && summary.autoResolvableCount() > 0
+                    ? "，请稍后等待系统自动核销或联系管理员处理"
+                    : "，请联系管理员处理";
+                String message = "存在 " + summary.pendingCount() + " 笔待核对预留费用（合计预留 "
+                    + formatCredits(summary.totalReserved()) + " 积分" + timePart + "）" + recoveryHint;
+                return Mono.<Void>error(new ApiException(HttpStatus.CONFLICT, "BILLING_REVIEW_REQUIRED", message, details));
+            })
+            .onErrorResume(error -> error instanceof ApiException
+                ? Mono.error(error)
+                : billingOutcome("BILLING_REVIEW_REQUIRED"))
+            .switchIfEmpty(billingOutcome("BILLING_REVIEW_REQUIRED"));
+    }
+
+    private static long longValue(Object value) {
+        return value instanceof Number number ? number.longValue() : 0L;
+    }
+
+    private static BigDecimal decimalValue(Object value) {
+        if (value instanceof BigDecimal decimal) {
+            return decimal;
+        }
+        if (value instanceof Number number) {
+            return BigDecimal.valueOf(number.doubleValue());
+        }
+        return BigDecimal.ZERO;
+    }
+
+    private static Instant instantValue(Object value) {
+        if (value instanceof Instant instant) {
+            return instant;
+        }
+        if (value instanceof OffsetDateTime offsetDateTime) {
+            return offsetDateTime.toInstant();
+        }
+        if (value instanceof ZonedDateTime zonedDateTime) {
+            return zonedDateTime.toInstant();
+        }
+        return null;
+    }
+
+    private static String formatCredits(BigDecimal value) {
+        BigDecimal safe = value == null ? BigDecimal.ZERO : value;
+        return safe.setScale(4, RoundingMode.HALF_UP).toPlainString();
+    }
+
+    private record ReviewSummary(
+        long pendingCount,
+        long deficitCount,
+        BigDecimal totalReserved,
+        BigDecimal deficitReserved,
+        BigDecimal totalActual,
+        Instant earliestCreatedAt,
+        Instant earliestDeficitAt,
+        long autoResolvableCount
+    ) {
     }
 
     public Mono<Void> markUsageDispatched(ApiKeyPrincipal principal, String requestId) {

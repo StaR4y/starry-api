@@ -124,8 +124,272 @@ abstract class CodingPlanBillingContract {
         keys.releaseUsage(key,"unsent",false,"cancel").block(); assertThat(balance(user)).isEqualByComparingTo("10");
         keys.reserveUsage(key,"sent",BigDecimal.ONE,"{}").block(); keys.markUsageDispatched(key,"sent").block();
         keys.releaseUsage(key,"sent",false,"cancel").block(); assertThat(balance(user)).isEqualByComparingTo("9");
-        assertThatThrownBy(()->keys.reserveUsage(key,"blocked",BigDecimal.ONE,"{}").block()).isInstanceOf(ApiException.class);
-        keys.accountUsage(key,"sent",new BigDecimal("0.4"),1,1).block(); assertThat(balance(user)).isEqualByComparingTo("9.6");
+        assertThat(reservationStatus(key,"sent")).isEqualTo("REVIEW_REQUIRED");
+        // A single collateralized disconnect hold keeps its reserved credits frozen without locking the user out.
+        keys.reserveUsage(key,"followup",BigDecimal.ONE,"{}").block();
+        assertThat(balance(user)).isEqualByComparingTo("8");
+        keys.accountUsage(key,"followup",new BigDecimal("0.2"),1,1).block();
+        keys.accountUsage(key,"sent",new BigDecimal("0.4"),1,1).block();
+        assertThat(balance(user)).isEqualByComparingTo("9.4");
+    }
+
+    @Test void uncoveredDeficitReviewStillBlocksUserWithDetailedConflict() {
+        var user=user("5"); var key=key(user,"BALANCE","OpenAI");
+        // Add an unrelated uncertain hold alongside the deficit to verify deficit totals are not polluted.
+        keys.reserveUsage(key,"uncertain-alongside",new BigDecimal("0.5"),"{}").block();
+        keys.markUsageDispatched(key,"uncertain-alongside").block();
+        keys.releaseUsage(key,"uncertain-alongside",false,"Client disconnected after dispatch").block();
+        backdateReservation(key,"uncertain-alongside",60);
+
+        keys.reserveUsage(key,"deficit",BigDecimal.ONE,"{}").block();
+        assertThatThrownBy(()->keys.accountUsage(key,"deficit",new BigDecimal("20"),10,20).block())
+            .isInstanceOfSatisfying(ApiException.class, e->assertThat(e.getCode()).isEqualTo("BILLING_REVIEW_REQUIRED"));
+        assertThat(reservationStatus(key,"deficit")).isEqualTo("REVIEW_REQUIRED");
+        assertThat(balance(user)).isEqualByComparingTo("3.5");
+
+        assertThatThrownBy(()->keys.reserveUsage(key,"after-deficit",BigDecimal.ONE,"{}").block())
+            .isInstanceOfSatisfying(ApiException.class, e -> {
+                assertThat(e.getStatus().value()).isEqualTo(409);
+                assertThat(e.getCode()).isEqualTo("BILLING_REVIEW_REQUIRED");
+                assertThat(e.getMessage())
+                    .contains("1 笔待核对差额费用")
+                    .contains("实际费用 20.0000 积分")
+                    .contains("已预留 1.0000 积分")
+                    .contains("最早发生于")
+                    .doesNotContain("自动核销");
+                assertThat(e.getDetails())
+                    .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
+                    .containsEntry("pendingCount", 2L)
+                    .containsEntry("deficitCount", 1L)
+                    .containsEntry("deficitReservedCredits", "1.000000")
+                    .containsEntry("totalReservedCredits", "1.500000")
+                    .containsEntry("totalActualCredits", "20.000000")
+                    .doesNotContainKey("autoResolveAfterMinutes");
+            });
+    }
+
+    @Test void excessiveUncertainReviewHoldsHitAntiSpamCapWithDetailedConflict() {
+        var user=user("20"); var key=key(user,"BALANCE","OpenAI");
+        for (int i = 0; i < 5; i++) {
+            String reqId = "disconnect-" + i;
+            keys.reserveUsage(key, reqId, new BigDecimal("0.5"), "{}").block();
+            keys.markUsageDispatched(key, reqId).block();
+            keys.releaseUsage(key, reqId, false, "Client disconnected after dispatch").block();
+        }
+        assertThat(balance(user)).isEqualByComparingTo("17.5");
+
+        assertThatThrownBy(()->keys.reserveUsage(key,"disconnect-5",new BigDecimal("0.5"),"{}").block())
+            .isInstanceOfSatisfying(ApiException.class, e -> {
+                assertThat(e.getStatus().value()).isEqualTo(409);
+                assertThat(e.getCode()).isEqualTo("BILLING_REVIEW_REQUIRED");
+                assertThat(e.getMessage()).contains("5 笔").contains("2.5000").contains("最早发生于").contains("自动核销");
+                assertThat(e.getDetails())
+                    .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
+                    .containsEntry("pendingCount", 5L)
+                    .containsEntry("deficitCount", 0L)
+                    .doesNotContainKey("autoResolveAfterMinutes");
+            });
+
+        // Oversized holds (> 2.0 default cap) must not advertise automatic resolution.
+        var bigUser = user("30");
+        var bigKey = key(bigUser, "BALANCE", "OpenAI");
+        for (int i = 0; i < 5; i++) {
+            String reqId = "big-disconnect-" + i;
+            keys.reserveUsage(bigKey, reqId, new BigDecimal("3.0"), "{}").block();
+            keys.markUsageDispatched(bigKey, reqId).block();
+            keys.releaseUsage(bigKey, reqId, false, "Client disconnected after dispatch").block();
+        }
+        assertThatThrownBy(() -> keys.reserveUsage(bigKey, "big-disconnect-5", new BigDecimal("3.0"), "{}").block())
+            .isInstanceOfSatisfying(ApiException.class, e -> {
+                assertThat(e.getStatus().value()).isEqualTo(409);
+                assertThat(e.getMessage()).contains("5 笔").contains("15.0000").doesNotContain("自动核销");
+            });
+
+        // Resolving one hold drops the open count below 5 and immediately restores access.
+        String firstHash = tech.starryapi.common.Hashing.sha256(key.keyId().length() + ":" + key.keyId() + "disconnect-0");
+        assertThat(db.sql("SELECT starry_api.resolve_billing_review(:hash,:actor,'WAIVE','resolved',0) AS result")
+            .bind("hash", firstHash).bind("actor", user.userId())
+            .map((r, m) -> r.get("result", String.class)).one().block()).isEqualTo("ACCOUNTED");
+        keys.reserveUsage(key, "disconnect-5", new BigDecimal("0.5"), "{}").block();
+        assertThat(balance(user)).isEqualByComparingTo("17.5");
+    }
+
+    @Test void autoResolveWaivesAgedUncertainHoldsCleanlyAndEnforcesDailyBudgetAndProtections() {
+        var balanceUser = user("30");
+        var balanceKey = key(balanceUser, "BALANCE", "OpenAI");
+        var planUser = user("10");
+        var codingPlan = plan("10", "Anthropic");
+        subscriptions.grant(planUser.userId(), codingPlan.planId(), planUser).block();
+        var planKey = key(planUser, "CODING_PLAN", "Anthropic");
+
+        // 1. Aged small balance hold -> auto-waived via clean RELEASE (no phantom usage events or request stats)
+        keys.reserveUsage(balanceKey, "aged-small", new BigDecimal("1.0"), "{}").block();
+        keys.markUsageDispatched(balanceKey, "aged-small").block();
+        keys.releaseUsage(balanceKey, "aged-small", false, "Client disconnected after dispatch").block();
+
+        // Duplicate lease-expiry release on an existing REVIEW_REQUIRED row must NOT overwrite reason or updated_at.
+        backdateReservation(balanceKey, "aged-small", 20);
+        String agedHash = tech.starryapi.common.Hashing.sha256(balanceKey.keyId().length() + ":" + balanceKey.keyId() + "aged-small");
+        Instant beforeDuplicateRelease = db.sql("SELECT updated_at FROM billing_reservations WHERE request_hash=:hash")
+            .bind("hash", agedHash).map((r, m) -> r.get("updated_at", Instant.class)).one().block();
+        assertThat(db.sql("SELECT starry_api.release_api_reservation(:hash, FALSE, 'Reservation lease expired') AS result")
+            .bind("hash", agedHash).map((r, m) -> r.get("result", String.class)).one().block())
+            .isEqualTo("BILLING_REVIEW_REQUIRED");
+        var preservedRow = db.sql("SELECT reason, updated_at FROM billing_reservations WHERE request_hash=:hash")
+            .bind("hash", agedHash)
+            .map((r, m) -> java.util.Map.entry(r.get("reason", String.class), r.get("updated_at", Instant.class)))
+            .one().block();
+        assertThat(preservedRow.getKey()).isEqualTo("Client disconnected after dispatch");
+        assertThat(preservedRow.getValue()).isEqualTo(beforeDuplicateRelease);
+
+        // 2. Aged Coding Plan hold -> auto-waived cleanly with RELEASE ledger entry and full quota refund
+        keys.reserveUsage(planKey, "aged-plan", new BigDecimal("1.17"), "{}").block();
+        keys.markUsageDispatched(planKey, "aged-plan").block();
+        keys.releaseUsage(planKey, "aged-plan", false, "Client disconnected after dispatch").block();
+
+        // 3. Fresh small hold -> kept in REVIEW_REQUIRED (not aged yet)
+        keys.reserveUsage(balanceKey, "fresh-small", new BigDecimal("0.5"), "{}").block();
+        keys.markUsageDispatched(balanceKey, "fresh-small").block();
+        keys.releaseUsage(balanceKey, "fresh-small", false, "Client disconnected after dispatch").block();
+
+        // 4. Aged oversized hold (> 2.0 default max) -> kept for manual admin review
+        keys.reserveUsage(balanceKey, "aged-big", new BigDecimal("3.0"), "{}").block();
+        keys.markUsageDispatched(balanceKey, "aged-big").block();
+        keys.releaseUsage(balanceKey, "aged-big", false, "Client disconnected after dispatch").block();
+
+        // 5. Aged uncovered deficit -> NEVER auto-waived
+        var deficitUser = user("5");
+        var deficitKey = key(deficitUser, "BALANCE", "OpenAI");
+        keys.reserveUsage(deficitKey, "aged-deficit", new BigDecimal("1.0"), "{}").block();
+        assertThatThrownBy(() -> keys.accountUsage(deficitKey, "aged-deficit", new BigDecimal("25.0"), 10, 20).block())
+            .isInstanceOf(ApiException.class);
+
+        backdateReservation(balanceKey, "aged-big", 20);
+        backdateReservation(planKey, "aged-plan", 20);
+        backdateReservation(deficitKey, "aged-deficit", 20);
+
+        BillingProperties props = new BillingProperties();
+        BillingMaintenanceService maintenance = new BillingMaintenanceService(
+            db,
+            tech.starryapi.admin.SystemMaintenanceTaskGate.alwaysOperationalForDirectConstruction(),
+            props
+        );
+        int resolved = maintenance.autoResolveReviewsOnce().block();
+        assertThat(resolved).isGreaterThanOrEqualTo(2);
+
+        assertThat(reservationStatus(balanceKey, "aged-small")).isEqualTo("RELEASED");
+        assertThat(reservationStatus(planKey, "aged-plan")).isEqualTo("RELEASED");
+        assertThat(reservationStatus(balanceKey, "fresh-small")).isEqualTo("REVIEW_REQUIRED");
+        assertThat(reservationStatus(balanceKey, "aged-big")).isEqualTo("REVIEW_REQUIRED");
+        assertThat(reservationStatus(deficitKey, "aged-deficit")).isEqualTo("REVIEW_REQUIRED");
+
+        // Auto-waive must NOT pollute total_requests, last_used_at, api_key_usage_daily, or api_usage_events.
+        var keyStats = db.sql("SELECT total_requests, last_used_at, reserved_credits FROM api_keys WHERE key_id=:id")
+            .bind("id", balanceKey.keyId()).fetch().one().block();
+        assertThat(((Number) keyStats.get("total_requests")).longValue()).isZero();
+        assertThat(keyStats.get("last_used_at")).isNull();
+        assertThat((BigDecimal) keyStats.get("reserved_credits")).isEqualByComparingTo("3.5");
+        assertThat(db.sql("SELECT count(*) AS n FROM api_usage_events WHERE key_id=:id")
+            .bind("id", balanceKey.keyId()).map((r, m) -> r.get("n", Long.class)).one().block()).isZero();
+        assertThat(db.sql("SELECT count(*) AS n FROM api_key_usage_daily WHERE key_id=:id")
+            .bind("id", balanceKey.keyId()).map((r, m) -> r.get("n", Long.class)).one().block()).isZero();
+
+        // Balance user got 1.0 refunded (30 - 0.5 fresh - 3.0 big = 26.5)
+        assertThat(balance(balanceUser)).isEqualByComparingTo("26.5");
+        // Coding Plan user got full 1.17 reserved quota returned with a RELEASE ledger entry (not SETTLE)
+        assertThat(subscriptions.summary(planUser.userId(), "Anthropic").block().reservedCredits()).isEqualTo("0.000000");
+        assertThat(subscriptions.summary(planUser.userId(), "Anthropic").block().availableCredits()).isEqualTo("10.000000");
+        String planHash = tech.starryapi.common.Hashing.sha256(planKey.keyId().length() + ":" + planKey.keyId() + "aged-plan");
+        var planLedgerEntry = db.sql("SELECT entry_type, actor_id FROM subscription_ledger WHERE reference_id=:hash AND entry_type='RELEASE'")
+            .bind("hash", planHash).fetch().one().block();
+        assertThat(planLedgerEntry).containsEntry("entry_type", "RELEASE").containsEntry("actor_id", "system:billing-maintenance");
+
+        // Immutable audit entry recorded with system actor
+        var audit = db.sql("SELECT actor_id, action, resolved_credits FROM billing_review_actions WHERE request_hash=:hash")
+            .bind("hash", agedHash).fetch().one().block();
+        assertThat(audit).containsEntry("actor_id", "system:billing-maintenance").containsEntry("action", "WAIVE");
+        assertThat((BigDecimal) audit.get("resolved_credits")).isEqualByComparingTo("0");
+
+        // Direct SQL guards: refuse deficits, NULL action, NaN cap, Infinity age, and oversized actor id.
+        String deficitHash = tech.starryapi.common.Hashing.sha256(deficitKey.keyId().length() + ":" + deficitKey.keyId() + "aged-deficit");
+        assertThat(db.sql("SELECT starry_api.auto_resolve_billing_review(:hash,'system:billing-maintenance','WAIVE','test',100,0,20,100) AS result")
+            .bind("hash", deficitHash).map((r, m) -> r.get("result", String.class)).one().block())
+            .isEqualTo("BILLING_REVIEW_SKIPPED");
+        assertThat(db.sql("SELECT starry_api.auto_resolve_billing_review(:hash,'system:billing-maintenance',NULL,'test',100,0,20,100) AS result")
+            .bind("hash", deficitHash).map((r, m) -> r.get("result", String.class)).one().block())
+            .isEqualTo("BILLING_REVIEW_INVALID");
+        assertThat(db.sql("SELECT starry_api.auto_resolve_billing_review(:hash,'system:billing-maintenance','WAIVE','test','NaN'::numeric,0,20,100) AS result")
+            .bind("hash", deficitHash).map((r, m) -> r.get("result", String.class)).one().block())
+            .isEqualTo("BILLING_REVIEW_INVALID");
+        assertThat(db.sql("SELECT starry_api.auto_resolve_billing_review(:hash,'system:billing-maintenance','WAIVE','test',100,'Infinity'::double precision,20,100) AS result")
+            .bind("hash", deficitHash).map((r, m) -> r.get("result", String.class)).one().block())
+            .isEqualTo("BILLING_REVIEW_INVALID");
+
+        // Per-user rolling 24h auto-waive budget stops abuse without starving other users.
+        var spamUser = user("20");
+        var spamKey = key(spamUser, "BALANCE", "OpenAI");
+        var honestUser = user("20");
+        var honestKey = key(honestUser, "BALANCE", "OpenAI");
+        for (int i = 0; i < 3; i++) {
+            String req = "spam-" + i;
+            keys.reserveUsage(spamKey, req, new BigDecimal("1.0"), "{}").block();
+            keys.markUsageDispatched(spamKey, req).block();
+            keys.releaseUsage(spamKey, req, false, "Client disconnected after dispatch").block();
+            backdateReservation(spamKey, req, 30);
+        }
+        keys.reserveUsage(honestKey, "honest-0", new BigDecimal("1.0"), "{}").block();
+        keys.markUsageDispatched(honestKey, "honest-0").block();
+        keys.releaseUsage(honestKey, "honest-0", false, "Client disconnected after dispatch").block();
+        backdateReservation(honestKey, "honest-0", 25);
+
+        BillingProperties budgetProps = new BillingProperties();
+        budgetProps.setAutoResolveMaxDailyCountPerUser(2);
+        budgetProps.setAutoResolveMaxDailyCreditsPerUser(new BigDecimal("2.500000"));
+        BillingMaintenanceService budgetMaintenance = new BillingMaintenanceService(
+            db,
+            tech.starryapi.admin.SystemMaintenanceTaskGate.alwaysOperationalForDirectConstruction(),
+            budgetProps
+        );
+        budgetMaintenance.autoResolveReviewsOnce().block();
+        assertThat(reservationStatus(spamKey, "spam-0")).isEqualTo("RELEASED");
+        assertThat(reservationStatus(spamKey, "spam-1")).isEqualTo("RELEASED");
+        assertThat(reservationStatus(spamKey, "spam-2")).isEqualTo("REVIEW_REQUIRED");
+        assertThat(reservationStatus(honestKey, "honest-0")).isEqualTo("RELEASED");
+    }
+
+    @Test void autoResolveSettleReservedModeChargesNonTieredSkipsTieredAndScopesFunctionPrivileges() {
+        var user = user("10");
+        var key = key(user, "BALANCE", "OpenAI");
+        keys.reserveUsage(key, "aged-settle", new BigDecimal("0.75"), "{}").block();
+        keys.markUsageDispatched(key, "aged-settle").block();
+        keys.releaseUsage(key, "aged-settle", false, "Client disconnected after dispatch").block();
+        backdateReservation(key, "aged-settle", 20);
+
+        // Tiered hold must NEVER be blindly settled at worst-case cross-tier reserved_credits.
+        keys.reserveUsage(key, "aged-tiered", new BigDecimal("1.25"), "{\"tierPlan\":{\"levels\":[{\"tierRef\":\"t1\",\"factor\":1.0}]}}").block();
+        keys.markUsageDispatched(key, "aged-tiered").block();
+        keys.releaseUsage(key, "aged-tiered", false, "Client disconnected after dispatch").block();
+        backdateReservation(key, "aged-tiered", 20);
+
+        BillingProperties props = new BillingProperties();
+        props.setAutoResolveAction(BillingProperties.AutoResolveAction.SETTLE_RESERVED);
+        BillingMaintenanceService maintenance = new BillingMaintenanceService(
+            db,
+            tech.starryapi.admin.SystemMaintenanceTaskGate.alwaysOperationalForDirectConstruction(),
+            props
+        );
+        assertThat(maintenance.autoResolveReviewsOnce().block()).isGreaterThanOrEqualTo(1);
+        assertThat(reservationStatus(key, "aged-settle")).isEqualTo("SETTLED");
+        assertThat(reservationStatus(key, "aged-tiered")).isEqualTo("REVIEW_REQUIRED");
+        assertThat(balance(user)).isEqualByComparingTo("8.00");
+
+        String sig = "starry_api.auto_resolve_billing_review(varchar,varchar,varchar,varchar,numeric,double precision,integer,numeric)";
+        Boolean publicCanExec = db.sql("SELECT pg_catalog.has_function_privilege('public', :sig, 'EXECUTE') AS allowed")
+            .bind("sig", sig).map((r, m) -> r.get("allowed", Boolean.class)).one().block();
+        Boolean runtimeCanExec = db.sql("SELECT pg_catalog.has_function_privilege('starry_api_runtime', :sig, 'EXECUTE') AS allowed")
+            .bind("sig", sig).map((r, m) -> r.get("allowed", Boolean.class)).one().block();
+        assertThat(publicCanExec).isFalse();
+        assertThat(runtimeCanExec).isTrue();
     }
 
     @Test void definitiveFailureReleasesDispatchedHoldWithoutReview() {
@@ -272,5 +536,10 @@ abstract class CodingPlanBillingContract {
     private BigDecimal balance(AdminPrincipal user) {
         return db.sql("SELECT balance FROM admin_users WHERE user_id=:id").bind("id",user.userId())
             .map((r,m)->r.get("balance",BigDecimal.class)).one().block();
+    }
+    private void backdateReservation(ApiKeyPrincipal key, String requestId, int minutesAgo) {
+        String hash = tech.starryapi.common.Hashing.sha256(key.keyId().length() + ":" + key.keyId() + requestId);
+        db.sql("UPDATE billing_reservations SET updated_at = clock_timestamp() - make_interval(mins => :mins) WHERE request_hash = :hash")
+            .bind("mins", minutesAgo).bind("hash", hash).fetch().rowsUpdated().block();
     }
 }
